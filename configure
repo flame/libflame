@@ -3225,7 +3225,7 @@ then :
   printf %s "(cached) " >&6
 else case e in #(
   e) _cv_gnu_make_command='';
-				for a in "$MAKE" make gmake gnumake ; do
+				for a in "$MAKE" make gmake gnumake mingw32-make ; do
 			if test -z "$a" ; then continue ; fi ;
 			if ( sh -c "$a --version" 2> /dev/null | grep GNU  2>&1 > /dev/null ) ;  then
 				_cv_gnu_make_command=$a;
