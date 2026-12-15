@@ -80,7 +80,8 @@ jobs:
             # Only use apt-get on Linux systems
             if command -v apt-get >/dev/null; then
               $SUDO apt-get update -qq 2>/dev/null || true
-              $SUDO apt-get install -y -qq build-essential gfortran clang libomp-dev python3-pip $PACKAGES 2>/dev/null || true
+              $SUDO apt-get install -y -qq build-essential gfortran clang libomp-dev libopenblas-dev python3-pip $PACKAGES 2>/dev/null ||
+              true
             elif command -v brew >/dev/null; then
               # macOS with Homebrew
               brew install gcc $PACKAGES 2>/dev/null || true
