@@ -150,6 +150,9 @@ jobs:
       cc:
         type: string
         default: gcc
+      fc:
+        type: string
+        default: gfortran
       lib_type:
         type: string
         default: shared
