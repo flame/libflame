@@ -80,10 +80,10 @@ jobs:
             # Only use apt-get on Linux systems
             if command -v apt-get >/dev/null; then
               $SUDO apt-get update -qq 2>/dev/null || true
-              $SUDO apt-get install -y -qq build-essential clang libomp-dev python3-pip $PACKAGES 2>/dev/null || true
-            elif command -v brew >/dev/null && [ -n "$PACKAGES" ]; then
+              $SUDO apt-get install -y -qq build-essential gfortran clang libomp-dev python3-pip $PACKAGES 2>/dev/null || true
+            elif command -v brew >/dev/null; then
               # macOS with Homebrew
-              brew install $PACKAGES 2>/dev/null || true
+              brew install gcc $PACKAGES 2>/dev/null || true
             fi
 
       - run:
@@ -196,7 +196,7 @@ jobs:
             $env:RANLIB = "echo"
             $env:LIBPTHREAD = ""
 
-            $CONFIGURE_OPTS = "$CONFIGURE_OPTS --enable-threading=$THR --enable-arg-max-hack --prefix=/c/Users/circleci/project/_install << parameters.bld >>"
+            $CONFIGURE_OPTS = "$CONFIGURE_OPTS --enable-windows-build --enable-arg-max-hack --prefix=/c/Users/circleci/project/_install << parameters.bld >>"
             echo "Configuring with: $CONFIGURE_OPTS"
             bash -lc "./configure $CONFIGURE_OPTS"
             echo "build/config.mk"
