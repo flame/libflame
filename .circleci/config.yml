@@ -31,8 +31,8 @@ workflows:
           package: 1
 
       - windows:
-          name: windows-clang-msvc
-          cc: clang
+          name: windows-clang-gcc
+          cc: gcc
           lib_type: shared
           package: 1
 
@@ -45,6 +45,9 @@ jobs:
       cc:
         type: string
         default: gcc
+      fc:
+        type: string
+        default: gfortran
       bld:
         type: string
         default: ''
@@ -70,7 +73,9 @@ jobs:
           command: |
             PACKAGES="<< parameters.extra_packages >>"
             export CC="<< parameters.cc >>"
+            export FC="<< parameters.fc >>"
             echo "export CC=$CC" >> "$BASH_ENV"
+            echo "export FC=$FC" >> "$BASH_ENV"
             if command -v sudo >/dev/null; then SUDO=sudo; else SUDO=; fi
             # Only use apt-get on Linux systems
             if command -v apt-get >/dev/null; then
@@ -96,6 +101,7 @@ jobs:
 
             echo "Configuration:"
             echo "CC                = $CC"
+            echo "FC                = $FC"
             echo "LDFLAGS           = << parameters.ldflags >>"
             echo "BLD               = << parameters.bld >>"
             echo ""
@@ -126,6 +132,7 @@ jobs:
                 name: Package installed files
                 command: |
                   export TARBALL="libflame-<< parameters.executor >>-x86_64-<< parameters.cc >>.tar.gz"
+                  echo "export TARBALL=$TARBALL" >> "$BASH_ENV"
                   cd _install
                   tar -czf ../$TARBALL .
                   cd ..
@@ -170,11 +177,13 @@ jobs:
           command: |
             $env:DIST_PATH = "."
             $env:CC = "<< parameters.cc >>"
+            $env:FC = "<< parameters.fc >>"
             $env:PATH = "$env:PATH;C:\Users\circleci\project\_install\lib"
             $env:LIB_TYPE = "<< parameters.lib_type >>"
 
             echo "DIST_PATH = $env:DIST_PATH"
             echo "CC        = $env:CC"
+            echo "FC        = $env:FC"
             echo "LIB_TYPE  = $LIB_TYPE"
 
             if ($CC -eq "clang") { $AR = "llvm-ar" }
