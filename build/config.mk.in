@@ -148,6 +148,15 @@ endif
 CPP          := cpp
 CPPFLAGS     := @DEFS@
 
+# --- BLAS library variables for testing ---
+BLAS_CFLAGS  := @BLAS_CFLAGS@
+BLAS_LIBS    := @BLAS_LIBS@
+
+# --- LAPACK library variables for testing ---
+LAPACK_CFLAGS  := @LAPACK_CFLAGS@
+LAPACK_LIBS    := @LAPACK_LIBS@
+
+
 
 # --- Determine the archiver and related flags ---
 AR               := @AR@

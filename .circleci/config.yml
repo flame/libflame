@@ -50,7 +50,7 @@ jobs:
         default: gfortran
       bld:
         type: string
-        default: ''
+        default: '--enable-lapack2flame'
         description: "Additional build flags (e.g., --disable-shared, --broadcast-cflags)"
       ldflags:
         type: string
@@ -131,7 +131,8 @@ jobs:
             - run:
                 name: Package installed files
                 command: |
-                  export TARBALL="libflame-<< parameters.executor >>-x86_64-<< parameters.cc >>.tar.gz"
+                  ARCH=`uname -s`-`uname -m`; export ARCH
+                  export TARBALL="libflame-$ARCH-<< parameters.cc >>.tar.gz"
                   echo "export TARBALL=$TARBALL" >> "$BASH_ENV"
                   cd _install
                   tar -czf ../$TARBALL .
@@ -158,7 +159,7 @@ jobs:
         default: shared
       bld:
         type: string
-        default: ''
+        default: '--enable-lapack2flame'
         description: "Additional build flags (e.g., --disable-shared, --broadcast-cflags)"
       package:
         type: integer
