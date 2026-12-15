@@ -640,8 +640,17 @@ AC_CHECK_LIB([m],[sqrt])
 AC_CHECK_LIB([m],[fabs])
 AC_CHECK_LIB([m],[pow])
 
-dnl Check for pkg-config
-PKG_PROG_PKG_CONFIG([0.20])
+dnl Windows targets should use the link checks instead of pkg-config.
+case "$host_os" in
+	mingw*|msys*|cygwin*|windows*|win32*|pw32*)
+		fla_use_pkg_config=no
+		AC_MSG_NOTICE([skipping pkg-config for Windows host $host])
+		;;
+	*)
+		fla_use_pkg_config=yes
+		PKG_PROG_PKG_CONFIG([0.20])
+		;;
+esac
 
 dnl Find BLAS library for testing
 FLA_FIND_BLAS

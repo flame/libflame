@@ -31,7 +31,7 @@ workflows:
           package: 1
 
       - windows:
-          name: windows-clang-gcc
+          name: windows-gcc
           cc: gcc
           lib_type: shared
           package: 1
@@ -198,7 +198,7 @@ jobs:
             $env:RANLIB = "echo"
             $env:LIBPTHREAD = ""
 
-            $CONFIGURE_OPTS = "$CONFIGURE_OPTS --enable-windows-build --enable-arg-max-hack --prefix=/c/Users/circleci/project/_install << parameters.bld >>"
+            $CONFIGURE_OPTS = "$CONFIGURE_OPTS --enable-windows-build --prefix=/c/Users/circleci/project/_install << parameters.bld >>"
             echo "Configuring with: $CONFIGURE_OPTS"
             bash -lc "./configure $CONFIGURE_OPTS"
             echo "build/config.mk"

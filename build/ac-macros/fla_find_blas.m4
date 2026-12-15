@@ -2,42 +2,49 @@ AC_DEFUN([FLA_FIND_BLAS],
 [
 	fla_blas_found="no"
 
+	dnl Respect explicit BLAS flags when pkg-config is disabled.
+	if test "$fla_use_pkg_config" = "no" && test -n "$BLAS_LIBS" ; then
+		fla_blas_found="yes"
+	fi
+
 	dnl Try pkg-config first, preferring BLIS, then OpenBLAS, then a generic
 	dnl BLAS. BLIS is only accepted if it was built with its BLAS compatibility
 	dnl layer, which is verified with a link test for dgemm_.
-	PKG_CHECK_MODULES([BLIS], [blis], [
-		fla_save_LIBS="$LIBS"
-		LIBS="$BLIS_LIBS $LIBS"
-		AC_MSG_CHECKING([whether BLIS provides dgemm_])
-		AC_LINK_IFELSE([AC_LANG_CALL([], [dgemm_])], [
-			AC_MSG_RESULT([yes])
-			BLAS_CFLAGS="$BLIS_CFLAGS"
-			BLAS_LIBS="$BLIS_LIBS"
-			fla_blas_found="yes"
-		], [
-			AC_MSG_RESULT([no])
-		])
-		LIBS="$fla_save_LIBS"
-	], [:])
-
-	if test "$fla_blas_found" = "no" ; then
-		PKG_CHECK_MODULES([OPENBLAS], [openblas], [
-			BLAS_CFLAGS="$OPENBLAS_CFLAGS"
-			BLAS_LIBS="$OPENBLAS_LIBS"
-			fla_blas_found="yes"
+	if test "$fla_use_pkg_config" = "yes" ; then
+		PKG_CHECK_MODULES([BLIS], [blis], [
+			fla_save_LIBS="$LIBS"
+			LIBS="$BLIS_LIBS $LIBS"
+			AC_MSG_CHECKING([whether BLIS provides dgemm_])
+			AC_LINK_IFELSE([AC_LANG_CALL([], [dgemm_])], [
+				AC_MSG_RESULT([yes])
+				BLAS_CFLAGS="$BLIS_CFLAGS"
+				BLAS_LIBS="$BLIS_LIBS"
+				fla_blas_found="yes"
+			], [
+				AC_MSG_RESULT([no])
+			])
+			LIBS="$fla_save_LIBS"
 		], [:])
+
+		if test "$fla_blas_found" = "no" ; then
+			PKG_CHECK_MODULES([OPENBLAS], [openblas], [
+				BLAS_CFLAGS="$OPENBLAS_CFLAGS"
+				BLAS_LIBS="$OPENBLAS_LIBS"
+				fla_blas_found="yes"
+			], [:])
+		fi
+
+		if test "$fla_blas_found" = "no" ; then
+			PKG_CHECK_MODULES([BLAS], [blas], [
+				fla_blas_found="yes"
+			], [:])
+		fi
 	fi
 
-	if test "$fla_blas_found" = "no" ; then
-		PKG_CHECK_MODULES([BLAS], [blas], [
-			fla_blas_found="yes"
-		], [:])
-	fi
-	
 	dnl If pkg-config didn't find it, try common library names
 	if test "$fla_blas_found" = "no" ; then
 		AC_MSG_CHECKING([for BLAS library using standard locations])
-		
+
 		dnl Try linking with common BLAS library names
 		AC_SEARCH_LIBS([dgemm_], [openblas blas], [
 			BLAS_LIBS="$LIBS"
@@ -48,7 +55,7 @@ AC_DEFUN([FLA_FIND_BLAS],
 			fla_blas_found="no"
 		], [])
 	fi
-	
+
 	dnl Try vendor BLAS libraries: BLIS, Intel MKL (LP64 interface, via the
 	dnl single dynamic library), IBM ESSL, and Apple Accelerate/vecLib. Each
 	dnl candidate is validated with a link test for dgemm_. If MKLROOT is set,
@@ -81,13 +88,13 @@ AC_DEFUN([FLA_FIND_BLAS],
 		IFS="$fla_save_IFS"
 		LIBS="$fla_save_LIBS"
 	fi
-	
+
 	dnl If still not found, try manual checks
 	if test "$fla_blas_found" = "no" ; then
 		AC_MSG_WARN([BLAS library not found. Tests will likely fail.])
 		BLAS_LIBS=""
 	fi
-	
+
 	AC_SUBST([BLAS_CFLAGS])
 	AC_SUBST([BLAS_LIBS])
 ])

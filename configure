@@ -9608,6 +9608,14 @@ then :
 fi
 
 
+case "$host_os" in
+	mingw*|msys*|cygwin*|windows*|win32*|pw32*)
+		fla_use_pkg_config=no
+		{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: skipping pkg-config for Windows host $host" >&5
+printf "%s\n" "$as_me: skipping pkg-config for Windows host $host" >&6;}
+		;;
+	*)
+		fla_use_pkg_config=yes
 
 
 
@@ -9743,10 +9751,17 @@ fi
 if test -z "$PKG_CONFIG"; then
 	as_fn_error $? "pkg-config not found" "$LINENO" 5
 fi
+		;;
+esac
 
 
 	fla_blas_found="no"
 
+		if test "$fla_use_pkg_config" = "no" && test -n "$BLAS_LIBS" ; then
+		fla_blas_found="yes"
+	fi
+
+				if test "$fla_use_pkg_config" = "yes" ; then
 
 pkg_failed=no
 { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for blis" >&5
@@ -10025,6 +10040,7 @@ printf "%s\n" "yes" >&6; }
 
 fi
 	fi
+	fi
 
 		if test "$fla_blas_found" = "no" ; then
 		{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for BLAS library using standard locations" >&5
@@ -10209,7 +10225,13 @@ printf "%s\n" "$as_me: lapack2flame is enabled; not searching for an external LA
 		LAPACK_LIBS=""
 		fla_lapack_found="no"
 	else
-		{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for LAPACK library using pkg-config" >&5
+	fla_lapack_found="no"
+		if test "$fla_use_pkg_config" = "no" && test -n "$LAPACK_LIBS" ; then
+		fla_lapack_found="yes"
+	fi
+
+		if test "$fla_use_pkg_config" = "yes" ; then
+	{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for LAPACK library using pkg-config" >&5
 printf %s "checking for LAPACK library using pkg-config... " >&6; }
 
 
@@ -10297,6 +10319,7 @@ printf "%s\n" "found LAPACK" >&6; }
 		fla_lapack_found="yes"
 
 fi
+	fi
 
 		if test "$fla_lapack_found" = "no" ; then
 		{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for LAPACK library using standard locations" >&5
