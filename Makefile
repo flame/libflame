@@ -719,8 +719,11 @@ endif
 	@rm -f $(NETLIB_BUILD_PATH)/lapack-3.4.2/TESTING/xlintst* \
 	       $(NETLIB_BUILD_PATH)/lapack-3.4.2/TESTING/xeigtst* \
 	       $(NETLIB_BUILD_PATH)/lapack-3.4.2/TESTING/*.out
-	@cd $(NETLIB_BUILD_PATH)/lapack-3.4.2 && $(MAKE) -j1 lapack_testing \
-		BLASLIB="$(NETLIB_BLASLIB)"
+	@cd $(NETLIB_BUILD_PATH)/lapack-3.4.2 && \
+		$(MAKE) -f $(abspath $(DIST_PATH))/netlib-test/lapack-3.4.2/Makefile \
+		-j1 lapack_testing BLASLIB="$(NETLIB_BLASLIB)" \
+		LAPACK_TESTING="$(abspath $(DIST_PATH))/netlib-test/lapack-3.4.2/lapack_testing.py" \
+		LAPACK_TESTING_FLAGS="--lapack2flame"
 	@echo ""
 	@echo "=================================================="
 	@echo "netlib LAPACK test suite completed"

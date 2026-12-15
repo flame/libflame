@@ -37,7 +37,9 @@ tmglib:
 
 lapack_testing:	lib
 	( cd TESTING ; $(MAKE) )
-	./lapack_testing.py
+	$(LAPACK_TESTING) $(LAPACK_TESTING_FLAGS)
+
+LAPACK_TESTING ?= ./lapack_testing.py
 
 variants_testing: lib variants
 	( cd TESTING ; rm -f xlintst* ; $(MAKE)  VARLIB='SRC/VARIANTS/LIB/cholrl.a' ; \
