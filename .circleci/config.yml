@@ -205,13 +205,14 @@ jobs:
             parameters.bld >>"
             echo "Configuring with: $CONFIGURE_OPTS"
             bash -lc "./configure $CONFIGURE_OPTS"
+            dir
+            dir build
             echo "build/config.mk"
             cat build/config.mk
             echo "build/FLA_config.h"
             cat build/FLA_config.h
 
-            export OPENBLAS_NUM_THREADS=1
-            bash -lc "mingw32-make -j4 V=1"
+            bash -lc "mingw32-make -j4 ENABLE_VERBOSE=yes"
             bash -lc "mingw32-make install"
             bash -lc "mingw32-make test"
 
