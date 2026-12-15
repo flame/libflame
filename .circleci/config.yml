@@ -19,20 +19,20 @@ workflows:
   build:
     jobs:
       - unixy:
-          name: cmake-linux-gcc-openmp-pthreads
+          name: linux-gcc
           executor: linux
           cc: gcc
           package: 1
 
       - unixy:
-          name: cmake-macos-pthreads
+          name: macos-clang
           executor: macos
           cc: clang
           package: 1
 
       - windows:
-          name: cmake-windows-clang-msvc-openmp-pthreads
-          compiler: clang
+          name: windows-clang-msvc
+          cc: clang
           lib_type: shared
           package: 1
 
