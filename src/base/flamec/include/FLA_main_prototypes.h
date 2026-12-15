@@ -169,7 +169,11 @@ void          FLA_Lock_init( FLA_Lock* fla_lock_ptr );
 void          FLA_Lock_destroy( FLA_Lock* fla_lock_ptr );
 void          FLA_Lock_acquire( FLA_Lock* fla_lock_ptr );
 void          FLA_Lock_release( FLA_Lock* fla_lock_ptr );
-
+void          FLA_RWLock_init( FLA_RWLock* fla_lock_ptr );
+void          FLA_RWLock_destroy( FLA_RWLock* fla_lock_ptr );
+void          FLA_RWLock_write_acquire( FLA_RWLock* fla_lock_ptr );
+void          FLA_RWLock_read_acquire( FLA_RWLock* fla_lock_ptr );
+void          FLA_RWLock_release( FLA_RWLock* fla_lock_ptr );
 
 
 // -----------------------------------------------------------------------------
@@ -297,6 +301,9 @@ dim_t         FLA_Obj_base_width( FLA_Obj obj );
 dim_t         FLA_Obj_num_elem_alloc( FLA_Obj obj );
 void*         FLA_Obj_base_buffer( FLA_Obj obj );
 void*         FLA_Obj_buffer_at_view( FLA_Obj obj );
+#ifdef FLA_ENABLE_HIP
+void*         FLA_Obj_hip_buffer_at_view( FLA_Obj obj, void* hip_buffer );
+#endif
 FLA_Bool      FLA_Obj_buffer_is_null( FLA_Obj obj );
 FLA_Bool      FLA_Obj_is_int( FLA_Obj A );
 FLA_Bool      FLA_Obj_is_floating_point( FLA_Obj A );

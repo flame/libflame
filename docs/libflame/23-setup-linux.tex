@@ -403,7 +403,7 @@ In those situations, the user should enable this option.
 Note: \make may not be run in parallel to build \libflame when this option
 is enabled!
 Doing so will result in undefined behavior from \arns.
-{\em Disabled by default.}
+{\em Enabled by default.}
 }
 \noindent
 {\tt --enable-autodetect-f77-ldflags} \\
@@ -455,6 +455,30 @@ performed, and if erroneous input parameters are detected, the library
 aborts.
 Also, if this option is enabled, then {\tt external-lapack-for-subproblems}
 MUST be disabled.
+{\em Disabled by default.}
+}
+\noindent
+{\tt --enable-lapack2flash} \\
+\configpar{
+Compile and build into \libflame a compatibility layer that maps LAPACK
+invocations to their corresponding FLASH/C implementations.
+Note that erroneous input parameters are reported according to \libflame
+conventions, NOT LAPACK conventions.
+That is, if \libflame error checking is disabled, no error checking is
+performed, and if erroneous input parameters are detected, the library
+aborts.
+Also, if this option is enabled, supermatrix MUST be ENABLED while
+{\tt external-lapack-for-subproblems} and lapack2flame MUST be disabled.
+{\em Disabled by default.}
+}
+\noindent
+{\tt --enable-legacy-lapack} \\
+\configpar{
+Compile and build into \libflame the legacy f2c files of
+LAPACK (Version 3.5.0). If this option is not selected, the latest
+integrated version of LAPACK using the fortran files will be built.
+This option only works if the --enable-lapack2flash or --enable-lapack2flame
+are given. Otherwise no LAPACK will be built.
 {\em Disabled by default.}
 }
 \noindent
@@ -706,6 +730,13 @@ The supported command line tool options are: \\
 \configpar{
 Search for and use a C compiler named {\em cc}.
 If {\em cc} is not found, then use the first compiler found from the
+default search list for the detected build architecture.
+}
+\noindent
+{\tt --with-fc={\em fc}} \\
+\configpar{
+Search for and use a Fortran compiler named {\em fc}.
+If {\em fc} is not found, then use the first compiler found from the
 default search list for the detected build architecture.
 }
 \noindent
