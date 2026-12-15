@@ -48,6 +48,18 @@ src/map/common/lapacksrc/fortran/depen_mods/*.[fF]90
 
 include/*/*.h
 
+# -- downloaded LAPACK files --
+
+src/map/common/lapacksrc/netlib/._*
+src/map/common/lapacksrc/netlib/*.[fF]
+src/map/common/lapacksrc/netlib/*.[fF]90
+src/map/common/lapacksrc/netlib/*~
+src/map/common/lapacksrc/netlib/lapack-*/
+src/map/common/lapacksrc/fortran/*.[fF]
+src/map/common/lapacksrc/fortran/*.[fF]90
+src/map/common/lapacksrc/fortran/depen_mods/*.[fF]
+src/map/common/lapacksrc/fortran/depen_mods/*.[fF]90
+
 # -- build system directories --
 
 config
