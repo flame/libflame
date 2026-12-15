@@ -55,6 +55,9 @@ char libfla_test_fail_string[ MAX_PASS_STRING_LENGTH + 1 ];
 
 char libfla_test_stor_chars[ NUM_STORAGE_CHARS + 1 ];
 
+// Number of results classified as failures; determines the exit status.
+unsigned int libfla_test_n_failures = 0;
+
 int main( int argc, char** argv )
 {
 	test_params_t params;
@@ -83,6 +86,13 @@ int main( int argc, char** argv )
 
 	// Finalize libflame.
 	FLA_Finalize();
+
+	if ( libfla_test_n_failures > 0 )
+	{
+		fprintf( stderr, "%s: %u test(s) FAILED.\n",
+		         libfla_test_binary_name, libfla_test_n_failures );
+		return 1;
+	}
 
 	// Return peacefully.
 	return 0;
@@ -988,28 +998,30 @@ char* libfla_test_get_string_for_result( double         residual,
 
 	if      ( datatype == FLA_FLOAT )
 	{
-		if      ( residual > thresh->failwarn_s ) r_val = libfla_test_fail_string;
+		if      ( !( residual <= thresh->failwarn_s ) ) r_val = libfla_test_fail_string;
 		else if ( residual > thresh->warnpass_s ) r_val = libfla_test_warn_string;
 		else                                      r_val = libfla_test_pass_string;
 	}
 	else if ( datatype == FLA_DOUBLE )
 	{
-		if      ( residual > thresh->failwarn_d ) r_val = libfla_test_fail_string;
+		if      ( !( residual <= thresh->failwarn_d ) ) r_val = libfla_test_fail_string;
 		else if ( residual > thresh->warnpass_d ) r_val = libfla_test_warn_string;
 		else                                      r_val = libfla_test_pass_string;
 	}
 	else if ( datatype == FLA_COMPLEX )
 	{
-		if      ( residual > thresh->failwarn_c ) r_val = libfla_test_fail_string;
+		if      ( !( residual <= thresh->failwarn_c ) ) r_val = libfla_test_fail_string;
 		else if ( residual > thresh->warnpass_c ) r_val = libfla_test_warn_string;
 		else                                      r_val = libfla_test_pass_string;
 	}
 	else // if ( datatype == FLA_DOUBLE_COMPLEX )
 	{
-		if      ( residual > thresh->failwarn_z ) r_val = libfla_test_fail_string;
+		if      ( !( residual <= thresh->failwarn_z ) ) r_val = libfla_test_fail_string;
 		else if ( residual > thresh->warnpass_z ) r_val = libfla_test_warn_string;
 		else                                      r_val = libfla_test_pass_string;
 	}
+
+	if ( r_val == libfla_test_fail_string ) libfla_test_n_failures += 1;
 
 	return r_val;
 }

@@ -1,0 +1,226 @@
+version: 2.1
+
+branches:
+  only:
+    - master
+
+orbs:
+  win: circleci/windows@5.1.0
+
+executors:
+  linux: # Docker using the Base Convenience Image
+    docker:
+      - image: cimg/base:current-26.04
+  macos: # macos executor running Xcode
+    macos:
+      xcode: 27.3
+
+workflows:
+  build:
+    jobs:
+      - unixy:
+          name: linux-gcc
+          executor: linux
+          cc: gcc
+          package: 1
+
+      # Disabled for now, does not pass (perhaps Accelerate calling conventions?)
+      #- unixy:
+      #    name: macos-clang
+      #    executor: macos
+      #    cc: clang
+      #    package: 1
+
+      # Need max arg hack and some other things
+      #- windows:
+      #    name: windows-gcc
+      #    cc: gcc
+      #    lib_type: shared
+      #    package: 1
+
+jobs:
+  unixy:
+    parameters:
+      executor:
+        type: executor
+        default: linux
+      cc:
+        type: string
+        default: gcc
+      fc:
+        type: string
+        default: gfortran
+      bld:
+        type: string
+        default: '--enable-lapack2flame'
+        description: "Additional build flags (e.g., --disable-shared, --broadcast-cflags)"
+      ldflags:
+        type: string
+        default: ''
+        description: "LDFLAGS to pass to CMake linker"
+      extra_packages:
+        type: string
+        default: ''
+        description: "Extra packages to install"
+      package:
+        type: integer
+        default: 0
+        description: "Package installed files for distribution"
+    executor: << parameters.executor >>
+    steps:
+      - checkout
+
+      - run:
+          name: Install build tools
+          command: |
+            PACKAGES="<< parameters.extra_packages >>"
+            export CC="<< parameters.cc >>"
+            export FC="<< parameters.fc >>"
+            echo "export CC=$CC" >> "$BASH_ENV"
+            echo "export FC=$FC" >> "$BASH_ENV"
+            if command -v sudo >/dev/null; then SUDO=sudo; else SUDO=; fi
+            # Only use apt-get on Linux systems
+            if command -v apt-get >/dev/null; then
+              $SUDO apt-get update -qq 2>/dev/null || true
+              $SUDO apt-get install -y -qq build-essential gfortran clang libomp-dev libopenblas-dev python3-pip $PACKAGES 2>/dev/null ||
+              true
+            elif command -v brew >/dev/null; then
+              # macOS with Homebrew
+              brew install gcc $PACKAGES 2>/dev/null || true
+            fi
+
+      - run:
+          name: Configure
+          command: |
+            export DIST_PATH=.
+
+            if [ $CC = nvc ];then
+              NVARCH=`uname -s`_`uname -m`; export NVARCH
+              NVCOMPILERS=/opt/nvidia/hpc_sdk; export NVCOMPILERS
+              MANPATH=$MANPATH:$NVCOMPILERS/$NVARCH/25.7/compilers/man; export MANPATH
+              PATH=$NVCOMPILERS/$NVARCH/25.7/compilers/bin:$PATH; export PATH
+              export FC=nvfortran
+            fi
+
+            echo "Configuration:"
+            echo "CC                = $CC"
+            echo "FC                = $FC"
+            echo "LDFLAGS           = << parameters.ldflags >>"
+            echo "BLD               = << parameters.bld >>"
+            echo ""
+            echo "Configuring..."
+            ./configure << parameters.bld >> --prefix=$PWD/_install
+
+      - run:
+          name: Build
+          command: make -j 4
+
+      - run:
+          name: Install
+          command: make install
+
+      - run:
+          name: Run tests
+          command: |
+            export OPENBLAS_NUM_THREADS=1
+            make test
+
+      #- run:
+      #    name: Collect output files
+      #    command: cd _build && tar -czf output.testsuite.tar.gz output.testsuite* || true
+      #    when: always
+
+      - when:
+          condition: << parameters.package >>
+          steps:
+            - run:
+                name: Package installed files
+                command: |
+                  ARCH=`uname -s`-`uname -m`; export ARCH
+                  export TARBALL="libflame-$ARCH-<< parameters.cc >>.tar.gz"
+                  echo "export TARBALL=$TARBALL" >> "$BASH_ENV"
+                  cd _install
+                  tar -czf ../$TARBALL .
+                  cd ..
+                  pwd
+                  ls -lh $TARBALL
+
+            - store_artifacts:
+                path: $TARBALL
+
+      #- store_artifacts:
+      #    path: _build/output.testsuite.tar.gz
+
+  windows:
+    parameters:
+      cc:
+        type: string
+        default: gcc
+      fc:
+        type: string
+        default: gfortran
+      lib_type:
+        type: string
+        default: shared
+      bld:
+        type: string
+        default: '--enable-lapack2flame'
+        description: "Additional build flags (e.g., --disable-shared, --broadcast-cflags)"
+      package:
+        type: integer
+        default: 0
+        description: "Package installed files for distribution"
+    executor:
+      name: win/default
+    steps:
+      - run: git config --global core.autocrlf input
+
+      - checkout
+
+      - run:
+          name: Installing Dependencies
+          command: |
+            choco install mingw llvm
+      - run:
+          name: Configuring, Building, Testing
+          command: |
+            $env:DIST_PATH = "."
+            $env:CC = "<< parameters.cc >>"
+            $env:FC = "<< parameters.fc >>"
+            $env:PATH = "$env:PATH;C:\Users\circleci\project\_install\lib"
+            $env:LIB_TYPE = "<< parameters.lib_type >>"
+
+            echo "DIST_PATH = $env:DIST_PATH"
+            echo "CC        = $env:CC"
+            echo "FC        = $env:FC"
+            echo "LIB_TYPE  = $LIB_TYPE"
+
+            if ($CC -eq "clang") { $AR = "llvm-ar" }
+            if ($CC -eq "clang") { $AS = "llvm-as" }
+            if ($LIB_TYPE -eq "shared") { $CONFIGURE_OPTS = "$CONFIGURE_OPTS --enable-shared --disable-static" }
+            if ($LIB_TYPE -eq "static") { $CONFIGURE_OPTS = "$CONFIGURE_OPTS --disable-shared --enable-static" }
+            $env:RANLIB = "echo"
+            $env:LIBPTHREAD = ""
+
+            $CONFIGURE_OPTS = "$CONFIGURE_OPTS --enable-windows-build --enable-builtin-blas --prefix=/c/Users/circleci/project/_install <<
+            parameters.bld >>"
+            echo "Configuring with: $CONFIGURE_OPTS"
+            bash -lc "./configure $CONFIGURE_OPTS"
+            dir
+            dir build
+            echo "build/config.mk"
+            cat build/config.mk
+            echo "build/FLA_config.h"
+            cat build/FLA_config.h
+
+            bash -lc "mingw32-make -j4 ENABLE_VERBOSE=yes"
+            bash -lc "mingw32-make install"
+            bash -lc "mingw32-make test"
+
+            tar zcvf libflame-win-x86_64-$LIB_TYPE.tar.gz _install
+
+      - store_artifacts:
+          path: libflame-win-x86_64-$LIB_TYPE.tar.gz
+
+      #- store_artifacts:
+      #    path: output.testsuite

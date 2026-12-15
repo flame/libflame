@@ -618,6 +618,124 @@ endif
 libflame: check-env $(MK_LIBS)
 
 
+# --- Test target ---
+
+test: test-libs
+
+test-libs: libflame
+	@$(MAKE) test-libflame
+	@$(MAKE) test-netlib
+
+# The netlib test makefiles are not parallel-safe, so they are always run with
+# -j1. Test products are built in the build directory (not the source tree) so that
+# out-of-tree builds leave the source tree untouched.
+TEST_BUILD_PATH   := $(CURDIR)/test
+NETLIB_BUILD_PATH := $(CURDIR)/netlib-test
+IS_OUT_OF_TREE    := $(if $(filter $(abspath $(DIST_PATH)),$(CURDIR)),no,yes)
+
+# The library under test is the static library if it was built, otherwise the
+# dynamic library. Use 'make test TEST_LIBFLAME=dynamic' (or static) to choose
+# when both were built. External BLAS/LAPACK libraries are linked as given by
+# BLAS_LIBS/LAPACK_LIBS, so they may be static or dynamic.
+TEST_LIBFLAME      ?= $(if $(filter yes,$(FLA_ENABLE_STATIC_BUILD)),static,dynamic)
+ifeq ($(TEST_LIBFLAME),dynamic)
+TEST_LIBFLAME_PATH := $(abspath $(LIBFLAME_SO_PATH))
+else
+TEST_LIBFLAME_PATH := $(abspath $(LIBFLAME_A_PATH))
+endif
+
+# Linker flags that let test executables find shared libraries at run time.
+COMMA              := ,
+TEST_RPATH_FLAGS   := $(sort $(patsubst -L%,-Wl$(COMMA)-rpath$(COMMA)%,$(filter -L%,$(BLAS_LIBS))) \
+                             -Wl$(COMMA)-rpath$(COMMA)$(dir $(TEST_LIBFLAME_PATH)))
+
+test-check-lib:
+	@if [ "$(TEST_LIBFLAME)" = "dynamic" ]; then \
+		if [ "$(FLA_ENABLE_DYNAMIC_BUILD)" != "yes" ]; then \
+			echo "ERROR: TEST_LIBFLAME=dynamic but libflame was not configured with --enable-dynamic-build."; \
+			exit 1; \
+		fi; \
+	elif [ "$(TEST_LIBFLAME)" = "static" ]; then \
+		if [ "$(FLA_ENABLE_STATIC_BUILD)" != "yes" ]; then \
+			echo "ERROR: TEST_LIBFLAME=static but libflame was not configured with --enable-static-build."; \
+			exit 1; \
+		fi; \
+	else \
+		echo "ERROR: TEST_LIBFLAME must be 'static' or 'dynamic'."; \
+		exit 1; \
+	fi
+
+test-libflame: check-env test-check-lib $(TEST_LIBFLAME_PATH)
+	@echo "=================================================="
+	@echo "Building libflame tests ($(TEST_LIBFLAME) libflame)"
+	@echo "=================================================="
+ifeq ($(IS_CONFIGURED),yes)
+	@if [ "$(FLA_ENABLE_LAPACK2FLAME)" = "yes" ]; then \
+		echo "Using libflame's built-in LAPACK interface"; \
+	else \
+		echo "Linking external LAPACK library"; \
+	fi
+	@mkdir -p $(TEST_BUILD_PATH)
+	@rm -f $(TEST_BUILD_PATH)/test_libflame.x
+	@$(MAKE) -C $(DIST_PATH)/test test_libflame \
+		CONFIG_MK_FILE=$(abspath $(BASE_CONFIG_PATH))/config.mk \
+		LIB_PATH=$(abspath $(BASE_LIB_PATH)) \
+		INC_PATH=$(abspath $(BASE_INC_PATH)) \
+		LIBFLAME=$(TEST_LIBFLAME_PATH) \
+		TEST_OBJ_PATH=$(TEST_BUILD_PATH)/obj \
+		TEST_BIN=$(TEST_BUILD_PATH)/test_libflame.x
+	@echo ""
+	@echo "Running test suite..."
+	@cp $(DIST_PATH)/test/input.global.* $(TEST_BUILD_PATH)/ 2>/dev/null || true
+	@cd $(TEST_BUILD_PATH) && ./test_libflame.x
+	@echo ""
+	@echo "=================================================="
+	@echo "libflame test suite completed"
+	@echo "=================================================="
+else
+	@echo "ERROR: Cannot build tests - configure not run. Run configure first."
+	@exit 1
+endif
+
+# The netlib tests link liblapack.a and libblas.a placeholders (the makefiles
+# require them to exist) and receive libflame, the external BLAS, and run-time
+# paths through BLASLIB, which is linked after the test objects.
+NETLIB_BLASLIB := $(TEST_LIBFLAME_PATH) $(BLAS_LIBS) -lpthread $(TEST_RPATH_FLAGS)
+
+test-netlib: check-env test-check-lib $(TEST_LIBFLAME_PATH)
+	@echo "=================================================="
+	@echo "Building LAPACK netlib test suite ($(TEST_LIBFLAME) libflame)"
+	@echo "=================================================="
+ifeq ($(IS_CONFIGURED),yes)
+ifeq ($(FLA_ENABLE_LAPACK2FLAME),yes)
+ifeq ($(IS_OUT_OF_TREE),yes)
+	@if [ ! -d $(NETLIB_BUILD_PATH)/lapack-3.4.2 ]; then \
+		mkdir -p $(NETLIB_BUILD_PATH) && \
+		cp -R $(DIST_PATH)/netlib-test/lapack-3.4.2 $(NETLIB_BUILD_PATH)/; \
+	fi
+endif
+	@$(DIST_PATH)/netlib-test/setup_lapack2flame_tests.sh \
+		$(NETLIB_BUILD_PATH)/lapack-3.4.2 $(CC)
+	@rm -f $(NETLIB_BUILD_PATH)/lapack-3.4.2/TESTING/xlintst* \
+	       $(NETLIB_BUILD_PATH)/lapack-3.4.2/TESTING/xeigtst* \
+	       $(NETLIB_BUILD_PATH)/lapack-3.4.2/TESTING/*.out
+	@cd $(NETLIB_BUILD_PATH)/lapack-3.4.2 && \
+		$(MAKE) -f $(abspath $(DIST_PATH))/netlib-test/lapack-3.4.2/Makefile \
+		-j1 lapack_testing BLASLIB="$(NETLIB_BLASLIB)" \
+		LAPACK_TESTING="$(abspath $(DIST_PATH))/netlib-test/lapack-3.4.2/lapack_testing.py" \
+		LAPACK_TESTING_FLAGS="--lapack2flame"
+	@echo ""
+	@echo "=================================================="
+	@echo "netlib LAPACK test suite completed"
+	@echo "=================================================="
+else
+	@echo "SKIPPING: netlib tests only run when FLA_ENABLE_LAPACK2FLAME=yes"
+endif
+else
+	@echo "ERROR: Cannot build tests - configure not run. Run configure first."
+	@exit 1
+endif
+
 
 # --- Static library archiver rules ---
 

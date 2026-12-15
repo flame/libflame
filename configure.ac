@@ -314,6 +314,13 @@ dnl unless you know what you're doing! That goes for you too, Field!
 if test "$fla_enable_autodetect_f77_ldflags"       = "yes" -o \
         "$fla_enable_autodetect_f77_name_mangling" = "yes" ; then
 
+	dnl Before running AC_F77_LIBRARY_LDFLAGS, explicitly set F77 to the
+	dnl already-detected FC to prevent autoconf from searching for and picking
+	dnl a different/broken Fortran compiler (e.g., nvfortran).
+	if test -z "$F77" ; then
+		F77="$FC"
+	fi
+
 	AC_F77_LIBRARY_LDFLAGS
 fi
 
@@ -632,6 +639,24 @@ dnl Check for sqrt in the math library
 AC_CHECK_LIB([m],[sqrt])
 AC_CHECK_LIB([m],[fabs])
 AC_CHECK_LIB([m],[pow])
+
+dnl Windows targets should use the link checks instead of pkg-config.
+case "$host_os" in
+	mingw*|msys*|cygwin*|windows*|win32*|pw32*)
+		fla_use_pkg_config=no
+		AC_MSG_NOTICE([skipping pkg-config for Windows host $host])
+		;;
+	*)
+		fla_use_pkg_config=yes
+		PKG_PROG_PKG_CONFIG([0.20])
+		;;
+esac
+
+dnl Find BLAS library for testing
+FLA_FIND_BLAS
+
+dnl Find external LAPACK library for testing (only if lapack2flame is not enabled)
+FLA_FIND_LAPACK
 
 
 
