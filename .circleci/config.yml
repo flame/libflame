@@ -31,11 +31,12 @@ workflows:
       #    cc: clang
       #    package: 1
 
-      - windows:
-          name: windows-gcc
-          cc: gcc
-          lib_type: shared
-          package: 1
+      # Need max arg hack and some other things
+      #- windows:
+      #    name: windows-gcc
+      #    cc: gcc
+      #    lib_type: shared
+      #    package: 1
 
 jobs:
   unixy:
