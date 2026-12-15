@@ -9755,6 +9755,14 @@ fi
 esac
 
 
+
+
+	if test "$fla_enable_builtin_blas" = "yes" ; then
+		{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: built-in BLAS is enabled; not searching for an external BLAS" >&5
+printf "%s\n" "$as_me: built-in BLAS is enabled; not searching for an external BLAS" >&6;}
+		BLAS_CFLAGS=""
+		BLAS_LIBS=""
+	else
 	fla_blas_found="no"
 
 		if test "$fla_use_pkg_config" = "no" && test -n "$BLAS_LIBS" ; then
@@ -9832,11 +9840,11 @@ else
         { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
 printf "%s\n" "yes" >&6; }
 
-		fla_save_LIBS="$LIBS"
-		LIBS="$BLIS_LIBS $LIBS"
-		{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking whether BLIS provides dgemm_" >&5
+			fla_save_LIBS="$LIBS"
+			LIBS="$BLIS_LIBS $LIBS"
+			{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking whether BLIS provides dgemm_" >&5
 printf %s "checking whether BLIS provides dgemm_... " >&6; }
-		cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+			cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
 /* Override any GCC internal prototype to avoid an error.
@@ -9868,26 +9876,26 @@ _ACEOF
 if ac_fn_c_try_link "$LINENO"
 then :
 
-			{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+				{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
 printf "%s\n" "yes" >&6; }
-			BLAS_CFLAGS="$BLIS_CFLAGS"
-			BLAS_LIBS="$BLIS_LIBS"
-			fla_blas_found="yes"
+				BLAS_CFLAGS="$BLIS_CFLAGS"
+				BLAS_LIBS="$BLIS_LIBS"
+				fla_blas_found="yes"
 
 else case e in #(
   e)
-			{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
+				{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
 printf "%s\n" "no" >&6; }
-		 ;;
+			 ;;
 esac
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.beam \
     conftest$ac_exeext conftest.$ac_ext
-		LIBS="$fla_save_LIBS"
+			LIBS="$fla_save_LIBS"
 
 fi
 
-	if test "$fla_blas_found" = "no" ; then
+		if test "$fla_blas_found" = "no" ; then
 
 pkg_failed=no
 { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for openblas" >&5
@@ -9958,14 +9966,14 @@ else
         { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
 printf "%s\n" "yes" >&6; }
 
-			BLAS_CFLAGS="$OPENBLAS_CFLAGS"
-			BLAS_LIBS="$OPENBLAS_LIBS"
-			fla_blas_found="yes"
+				BLAS_CFLAGS="$OPENBLAS_CFLAGS"
+				BLAS_LIBS="$OPENBLAS_LIBS"
+				fla_blas_found="yes"
 
 fi
-	fi
+		fi
 
-	if test "$fla_blas_found" = "no" ; then
+		if test "$fla_blas_found" = "no" ; then
 
 pkg_failed=no
 { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for blas" >&5
@@ -10036,10 +10044,10 @@ else
         { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
 printf "%s\n" "yes" >&6; }
 
-			fla_blas_found="yes"
+				fla_blas_found="yes"
 
 fi
-	fi
+		fi
 	fi
 
 		if test "$fla_blas_found" = "no" ; then
@@ -10209,6 +10217,7 @@ rm -f core conftest.err conftest.$ac_objext conftest.beam \
 printf "%s\n" "$as_me: WARNING: BLAS library not found. Tests will likely fail." >&2;}
 		BLAS_LIBS=""
 	fi
+	fi
 
 
 
@@ -10231,7 +10240,7 @@ printf "%s\n" "$as_me: lapack2flame is enabled; not searching for an external LA
 	fi
 
 		if test "$fla_use_pkg_config" = "yes" ; then
-	{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for LAPACK library using pkg-config" >&5
+		{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for LAPACK library using pkg-config" >&5
 printf %s "checking for LAPACK library using pkg-config... " >&6; }
 
 
@@ -10294,17 +10303,17 @@ fi
         echo "$LAPACK_PKG_ERRORS" >&5
 
 
-		{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: not found via pkg-config" >&5
+			{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: not found via pkg-config" >&5
 printf "%s\n" "not found via pkg-config" >&6; }
-		fla_lapack_found="no"
+			fla_lapack_found="no"
 
 elif test $pkg_failed = untried; then
         { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
 printf "%s\n" "no" >&6; }
 
-		{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: not found via pkg-config" >&5
+			{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: not found via pkg-config" >&5
 printf "%s\n" "not found via pkg-config" >&6; }
-		fla_lapack_found="no"
+			fla_lapack_found="no"
 
 else
         LAPACK_CFLAGS=$pkg_cv_LAPACK_CFLAGS
@@ -10312,11 +10321,11 @@ else
         { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
 printf "%s\n" "yes" >&6; }
 
-		LAPACK_CFLAGS="$LAPACK_CFLAGS"
-		LAPACK_LIBS="$LAPACK_LIBS"
-		{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: found LAPACK" >&5
+			LAPACK_CFLAGS="$LAPACK_CFLAGS"
+			LAPACK_LIBS="$LAPACK_LIBS"
+			{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: found LAPACK" >&5
 printf "%s\n" "found LAPACK" >&6; }
-		fla_lapack_found="yes"
+			fla_lapack_found="yes"
 
 fi
 	fi

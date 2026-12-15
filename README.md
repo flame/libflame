@@ -32,6 +32,9 @@ directory of the libflame source tree and build the document from its
 source. You may also find a copy of the document
 [here](docs/libflame/libflame.pdf) on github.
 
+With `--enable-builtin-blas`, configure skips external BLAS detection and
+the tests use libflame's built-in BLAS.
+
 You can keep in touch with developers and other users of the project by
 joining the following mailing list:
 - [libflame-discuss](http://groups.google.com/group/libflame-discuss)

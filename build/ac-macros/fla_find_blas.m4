@@ -1,5 +1,12 @@
 AC_DEFUN([FLA_FIND_BLAS],
 [
+	AC_REQUIRE([FLA_CHECK_ENABLE_BUILTIN_BLAS])
+
+	if test "$fla_enable_builtin_blas" = "yes" ; then
+		AC_MSG_NOTICE([built-in BLAS is enabled; not searching for an external BLAS])
+		BLAS_CFLAGS=""
+		BLAS_LIBS=""
+	else
 	fla_blas_found="no"
 
 	dnl Respect explicit BLAS flags when pkg-config is disabled.
@@ -93,6 +100,7 @@ AC_DEFUN([FLA_FIND_BLAS],
 	if test "$fla_blas_found" = "no" ; then
 		AC_MSG_WARN([BLAS library not found. Tests will likely fail.])
 		BLAS_LIBS=""
+	fi
 	fi
 
 	AC_SUBST([BLAS_CFLAGS])
