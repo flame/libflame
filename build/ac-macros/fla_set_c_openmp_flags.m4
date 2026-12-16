@@ -15,6 +15,10 @@ AC_DEFUN([FLA_SET_C_OPENMP_FLAGS],
 		gcc)
 			fla_c_openmp_flags='-fopenmp'
 		;;
+		dnl Clang: same flags as gcc.
+		*clang)
+			fla_c_openmp_flags='-fopenmp'
+		;;
 		dnl PathScale pathcc
 		pathcc)
 			fla_c_openmp_flags='-mp'
