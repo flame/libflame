@@ -12,6 +12,10 @@ AC_DEFUN([FLA_SET_C_DEBUG_FLAGS],
 			gcc)
 				fla_c_debug_flags='-g'
 			;;
+			dnl Clang: same flags as gcc.
+			*clang)
+				fla_c_debug_flags='-g'
+			;;
 			dnl Intel cc.
 			icc)
 				fla_c_debug_flags='-g'
@@ -47,6 +51,10 @@ AC_DEFUN([FLA_SET_C_DEBUG_FLAGS],
 		case ${CC_VENDOR} in
 			dnl GNU gcc.
 			gcc)
+				fla_c_debug_flags='-g0'
+			;;
+			dnl Clang: same flags as gcc.
+			*clang)
 				fla_c_debug_flags='-g0'
 			;;
 			dnl Intel cc.

@@ -6871,6 +6871,9 @@ printf "%s\n" "#define _GNU_SOURCE 1" >>confdefs.h
 
 		;;
 				*clang)
+
+printf "%s\n" "#define _GNU_SOURCE 1" >>confdefs.h
+
 		;;
 				icc)
 		;;

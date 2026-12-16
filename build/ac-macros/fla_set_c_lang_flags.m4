@@ -10,6 +10,10 @@ AC_DEFUN([FLA_SET_C_LANG_FLAGS],
 		gcc)
 			fla_c_lang_flags='-std=c99 -Wall -Wno-unused-function -Wno-parentheses -Wfatal-errors'
 		;;
+		dnl Clang: same flags as gcc.
+		*clang)
+			fla_c_lang_flags='-std=c99 -Wall -Wno-unused-function -Wno-parentheses -Wfatal-errors'
+		;;
 		dnl Intel cc.
 		icc)
 			fla_c_lang_flags='-std=c99'
