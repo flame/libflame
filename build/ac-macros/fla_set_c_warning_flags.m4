@@ -12,6 +12,10 @@ AC_DEFUN([FLA_SET_C_WARNING_FLAGS],
 			gcc)
 				fla_c_warning_flags='-Wall -Wno-comment'
 			;;
+			dnl Clang: same flags as gcc.
+			*clang)
+				fla_c_warning_flags='-Wall -Wno-comment'
+			;;
 			dnl Intel cc.
 			icc)
 				fla_c_warning_flags='-Wall -wd869,981,1418,1419,1572'
@@ -47,6 +51,10 @@ AC_DEFUN([FLA_SET_C_WARNING_FLAGS],
 		case ${CC_VENDOR} in
 			dnl GNU gcc.
 			gcc)
+				fla_c_warning_flags='-w'
+			;;
+			dnl Clang: same flags as gcc.
+			*clang)
 				fla_c_warning_flags='-w'
 			;;
 			dnl Intel cc.

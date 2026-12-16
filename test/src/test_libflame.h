@@ -136,6 +136,8 @@ typedef struct
 // Prototypes.
 char* libfla_test_get_string_for_datatype( FLA_Datatype datatype );
 char* libfla_test_get_string_for_storage( char storage );
+extern unsigned int libfla_test_n_failures;
+
 char* libfla_test_get_string_for_result( double         residual,
                                          FLA_Datatype   datatype,
                                          test_thresh_t* thresh );

@@ -64,6 +64,8 @@ FLA_ENABLE_DYNAMIC_BUILD       := @fla_enable_dynamic_build@
 FLA_ENABLE_MAX_ARG_LIST_HACK   := @fla_enable_max_arg_list_hack@
 FLA_ENABLE_BUILTIN_BLAS        := @fla_enable_builtin_blas@
 FLA_ENABLE_LAPACK2FLAME        := @fla_enable_lapack2flame@
+FLA_ENABLE_LAPACK2FLASH        := @fla_enable_lapack2flash@
+FLA_ENABLE_LEGACY_LAPACK       := @fla_enable_legacy_lapack@
 FLA_MULTITHREADING_MODEL       := @fla_multithreading_model@
 
 # Alias the variable 'V' to the flag for verbosity.
@@ -95,6 +97,8 @@ RANLIB     := @RANLIB@
 INSTALL    := @INSTALL@
 MAIL       := mail
 EMPTY_FILE := /dev/null
+SORT       := sort
+UNIQ       := uniq -u
 
 
 
@@ -126,6 +130,11 @@ endif
 CFLAGS       := $(strip $(CDBGFLAGS) $(COPTFLAGS) $(CVECFLAGS) $(CWARNFLAGS) $(CMISCFLAGS) $(CPPROCFLAGS))
 CFLAGS_NOOPT := $(strip $(CDBGFLAGS) $(CWARNFLAGS) $(CMISCFLAGS) $(CPPROCFLAGS))
 
+ifeq (@fla_enable_hip@, yes)
+CFLAGS       := -D__HIP_PLATFORM_AMD__=1 -I/opt/rocm/include $(CFLAGS)
+CFLAGS_NOOPT := -D__HIP_PLATFORM_AMD__=1 -I/opt/rocm/include $(CFLAGS_NOOPT)
+endif
+
 # If the user provided his own CFLAGS, allow them to override our own.
 # *** Notice that wo do not also modify the 'no optimization' set of flags.
 #     We do this to avoid potential numerical disruption of routines such
@@ -139,12 +148,34 @@ endif
 CPP          := cpp
 CPPFLAGS     := @DEFS@
 
+# --- BLAS library variables for testing ---
+BLAS_CFLAGS  := @BLAS_CFLAGS@
+BLAS_LIBS    := @BLAS_LIBS@
+
+# --- LAPACK library variables for testing ---
+LAPACK_CFLAGS  := @LAPACK_CFLAGS@
+LAPACK_LIBS    := @LAPACK_LIBS@
+
+
 
 # --- Determine the archiver and related flags ---
 AR               := @AR@
 ARFLAGS          := cr
 #AR_ARG_LIST_FILE := ar_arg_list
 AR_OBJ_LIST_FILE := ar_obj_list
+
+# --- Determine the Fortran compiler and related flags ---
+FC           := @FC@
+FC_VENDOR    := @FC_VENDOR@
+
+# If the user provided his own FFLAGS, allow them to override our own.
+ifneq (@fla_userdef_fflags@,)
+FFLAGS       := @FFLAGS@ $(FFLAGS)
+endif
+
+# --- Determine the python interpreter ---
+
+PYTHON       := @PYTHON@
 
 
 # --- Determine the linker and related flags ---
@@ -158,8 +189,16 @@ else
 LDFLAGS      := @fla_c_prof_flags@ @LDFLAGS@ @FLIBS@
 endif
 endif
+ifeq (@fla_enable_hip@, yes)
+LDFLAGS      := -L/opt/rocm/lib -lrocsolver -lrocblas -lamdhip64 -lhsa-runtime64 $(LDFLAGS)
+endif
 
 
+# --- Enable LTO if requested ---
+ifeq (@fla_enable_lto@, yes)
+CFLAGS       := -flto -fno-semantic-interposition $(CFLAGS)
+LDFLAGS      := -flto -fno-semantic-interposition $(LDFLAGS)
+endif
 
 # end of ifndef CONFIG_MK_INCLUDED conditional block
 endif

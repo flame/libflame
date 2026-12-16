@@ -32,10 +32,33 @@ config.status
 config.sys_type
 config.dist_path
 config.mk
+ar_obj_list
+
+# -- generated lapack sources --
+
+# Unpacked from the reference LAPACK tarball by configure (see
+# src/map/common/lapacksrc/scripts/regen-files.sh) when lapack2flame or
+# lapack2flash is enabled.
+src/map/common/lapacksrc/fortran/*.[fF]
+src/map/common/lapacksrc/fortran/*.[fF]90
+src/map/common/lapacksrc/fortran/depen_mods/*.[fF]
+src/map/common/lapacksrc/fortran/depen_mods/*.[fF]90
 
 # -- monolithic headers --
 
 include/*/*.h
+
+# -- downloaded LAPACK files --
+
+src/map/common/lapacksrc/netlib/._*
+src/map/common/lapacksrc/netlib/*.[fF]
+src/map/common/lapacksrc/netlib/*.[fF]90
+src/map/common/lapacksrc/netlib/*~
+src/map/common/lapacksrc/netlib/lapack-*/
+src/map/common/lapacksrc/fortran/*.[fF]
+src/map/common/lapacksrc/fortran/*.[fF]90
+src/map/common/lapacksrc/fortran/depen_mods/*.[fF]
+src/map/common/lapacksrc/fortran/depen_mods/*.[fF]90
 
 # -- build system directories --
 

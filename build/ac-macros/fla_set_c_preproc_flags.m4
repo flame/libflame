@@ -10,6 +10,12 @@ AC_DEFUN([FLA_SET_C_PREPROC_FLAGS],
 			AC_DEFINE(_GNU_SOURCE,1,
 			          [Enables ANSI C, POSIX.1, POSIX.2, BSD, SVID, X/Open, and GNU extensions to the C language.])
 		;;
+		dnl Clang: same flags as gcc.
+		*clang)
+			dnl Define the _GNU_SOURCE macro.
+			AC_DEFINE(_GNU_SOURCE,1,
+			          [Enables ANSI C, POSIX.1, POSIX.2, BSD, SVID, X/Open, and GNU extensions to the C language.])
+		;;
 		dnl Intel cc.
 		icc)
 		;;

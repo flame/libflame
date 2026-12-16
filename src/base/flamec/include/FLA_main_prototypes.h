@@ -8,6 +8,11 @@
 
 */
 
+#ifdef FLA_ENABLE_HIP
+#include <rocblas/rocblas.h>
+#include <rocsolver/rocsolver.h>
+#endif
+
 // -----------------------------------------------------------------------------
 
 fla_blocksize_t* FLA_Blocksize_create( dim_t b_s, dim_t b_d, dim_t b_c, dim_t b_z );
@@ -164,7 +169,11 @@ void          FLA_Lock_init( FLA_Lock* fla_lock_ptr );
 void          FLA_Lock_destroy( FLA_Lock* fla_lock_ptr );
 void          FLA_Lock_acquire( FLA_Lock* fla_lock_ptr );
 void          FLA_Lock_release( FLA_Lock* fla_lock_ptr );
-
+void          FLA_RWLock_init( FLA_RWLock* fla_lock_ptr );
+void          FLA_RWLock_destroy( FLA_RWLock* fla_lock_ptr );
+void          FLA_RWLock_write_acquire( FLA_RWLock* fla_lock_ptr );
+void          FLA_RWLock_read_acquire( FLA_RWLock* fla_lock_ptr );
+void          FLA_RWLock_release( FLA_RWLock* fla_lock_ptr );
 
 
 // -----------------------------------------------------------------------------
@@ -176,7 +185,9 @@ FLA_Bool      FLA_Memory_leak_counter_set( FLA_Bool new_status );
 
 void*         FLA_malloc( size_t size );
 void*         FLA_realloc( void* old_ptr, size_t size );
+void*         FLA_buff_malloc( size_t size );
 void          FLA_free( void *ptr );
+void          FLA_buff_free( void *ptr );
  
 
 
@@ -290,6 +301,9 @@ dim_t         FLA_Obj_base_width( FLA_Obj obj );
 dim_t         FLA_Obj_num_elem_alloc( FLA_Obj obj );
 void*         FLA_Obj_base_buffer( FLA_Obj obj );
 void*         FLA_Obj_buffer_at_view( FLA_Obj obj );
+#ifdef FLA_ENABLE_HIP
+void*         FLA_Obj_hip_buffer_at_view( FLA_Obj obj, void* hip_buffer );
+#endif
 FLA_Bool      FLA_Obj_buffer_is_null( FLA_Obj obj );
 FLA_Bool      FLA_Obj_is_int( FLA_Obj A );
 FLA_Bool      FLA_Obj_is_floating_point( FLA_Obj A );
@@ -341,6 +355,15 @@ void          FLA_Param_map_flame_to_netlib_storev( FLA_Store storev, void* lapa
 void          FLA_Param_map_flame_to_netlib_evd_type( FLA_Evd_type evd_type, void* lapack_evd_type );
 void          FLA_Param_map_flame_to_netlib_svd_type( FLA_Svd_type svd_type, void* lapack_svd_type );
 void          FLA_Param_map_flame_to_netlib_machval( FLA_Machval machval, void* blas_machval );
+
+#ifdef FLA_ENABLE_HIP
+rocblas_operation FLA_Param_map_flame_to_rocblas_trans( FLA_Trans trans, FLA_Bool is_real );
+rocblas_fill      FLA_Param_map_flame_to_rocblas_uplo( FLA_Uplo uplo );
+rocblas_side      FLA_Param_map_flame_to_rocblas_side( FLA_Side side );
+rocblas_diagonal  FLA_Param_map_flame_to_rocblas_diag( FLA_Diag diag );
+rocblas_evect     FLA_Param_map_flame_to_rocblas_evd_type( FLA_Evd_type evd_type );
+rocblas_svect     FLA_Param_map_flame_to_rocblas_svd_type( FLA_Svd_type svd_type );
+#endif
 
 void          FLA_Param_map_flame_to_blis_trans( FLA_Trans trans, trans1_t* blis_trans );
 void          FLA_Param_map_flame_to_blis_conj( FLA_Conj conj, conj1_t* blis_conj );

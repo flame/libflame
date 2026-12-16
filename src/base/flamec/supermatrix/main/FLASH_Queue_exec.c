@@ -1,6 +1,7 @@
 /*
 
     Copyright (C) 2014, The University of Texas at Austin
+    Copyright (C) 2023, Advanced Micro Devices, Inc.
 
     This file is part of libflame and is available under the 3-Clause
     BSD license, which can be found in the LICENSE file at the top-level
@@ -23,8 +24,8 @@
 
 #ifdef FLA_ENABLE_WINDOWS_BUILD
 #define _CRT_RAND_S
-#include <stdlib.h>
 #endif
+#include <stdlib.h>
 
 
 #ifdef FLA_ENABLE_SUPERMATRIX
@@ -51,11 +52,29 @@ typedef struct FLA_Obj_gpu_struct
 } FLA_Obj_gpu;
 #endif
 
+#ifdef FLA_ENABLE_HIP
+typedef struct FLA_Obj_hip_struct
+{
+   // Block stored in a HIP accelerator.
+   FLA_Obj      obj;
+
+   // Pointer to the data stored on the accelerator.
+   void*        buffer_hip;
+
+   // Whether the block is clean or dirty on the accelerator.
+   FLA_Bool     clean;
+
+   // Whether the block has been requested by another accelerator.
+   FLA_Bool     request;
+
+} FLA_Obj_hip;
+#endif
+
 typedef struct FLASH_Queue_variables
 {
    // A lock on the global task counter.  
    // Needed only when multithreading is enabled.
-   FLA_Lock     all_lock;
+   FLA_Lock*    all_lock;
 
    // A lock that protects the thread's waiting queue.
    // Needed only when multithreading is enabled.
@@ -115,6 +134,22 @@ typedef struct FLASH_Queue_variables
    // The datatype of each block to allocate on GPU.
    FLA_Datatype datatype;
 #endif
+
+#ifdef FLA_ENABLE_HIP
+   // A lock that allows threads to safely access the cache structures.
+   // Needed only when multithreading is enabled.
+   FLA_RWLock*    hip_lock;
+
+   // LRU software cache of HIP memory.
+   FLA_Obj_hip* hip;
+
+   // The size of each block to allocate on the accelerator.
+   dim_t        block_size;
+
+   // The datatype of each block to allocate on the accelerator.
+   FLA_Datatype datatype;
+#endif
+
 } FLASH_Queue_vars;
 
 
@@ -134,10 +169,10 @@ void FLASH_Queue_exec( void )
    dim_t        block_size = FLASH_Queue_get_block_size();
    double       dtime;
 
-   FLA_Lock*    run_lock;
-   FLA_Lock*    dep_lock;
-   FLA_Lock*    war_lock;
-   FLA_Lock*    cac_lock;
+   FLA_Lock*    run_lock = NULL;
+   FLA_Lock*    dep_lock = NULL;
+   FLA_Lock*    war_lock = NULL;
+   FLA_Lock*    cac_lock = NULL;
 
    FLA_Obj*     cache;
    FLA_Obj*     prefetch;
@@ -151,6 +186,14 @@ void FLASH_Queue_exec( void )
    FLA_Obj_gpu* victim;
    FLA_Obj_gpu* gpu_log;
    dim_t        gpu_n_blocks = FLASH_Queue_get_gpu_num_blocks();
+#endif
+
+#ifdef FLA_ENABLE_HIP
+#ifdef FLA_ENABLE_MULTITHREADING
+   FLA_RWLock*    hip_lock = NULL;
+#endif
+   FLA_Obj_hip* hip;
+   dim_t        hip_n_blocks = FLASH_Queue_get_hip_num_blocks();
 #endif
 
    // All the necessary variables for the SuperMatrix mechanism.
@@ -222,37 +265,40 @@ void FLASH_Queue_exec( void )
    args.n_caches = n_caches;
 
 #ifdef FLA_ENABLE_MULTITHREADING
-   // Allocate memory for array of locks.
-   run_lock = ( FLA_Lock* ) FLA_malloc( n_queues  * sizeof( FLA_Lock ) );
-   dep_lock = ( FLA_Lock* ) FLA_malloc( n_threads * sizeof( FLA_Lock ) );
-   war_lock = ( FLA_Lock* ) FLA_malloc( n_threads * sizeof( FLA_Lock ) );
-   cac_lock = ( FLA_Lock* ) FLA_malloc( n_caches  * sizeof( FLA_Lock ) );
-
-   args.run_lock = run_lock;
-   args.dep_lock = dep_lock;
-   args.war_lock = war_lock;
-   args.cac_lock = cac_lock;
-
-   // Initialize the all lock.
-   FLA_Lock_init( &(args.all_lock) );
-   
-   // Initialize the run lock for thread i.
-   for ( i = 0; i < n_queues; i++ )
+   // If needed: allocate memory for locks and initialize.
+   if ( n_threads > 1 || n_queues > 1 || n_caches > 1 )
    {
-      FLA_Lock_init( &(args.run_lock[i]) );
+      args.all_lock = ( FLA_Lock* ) FLA_malloc( sizeof( FLA_Lock ) );
+      FLA_Lock_init( args.all_lock );
+      run_lock = ( FLA_Lock* ) FLA_malloc( n_queues  * sizeof( FLA_Lock ) );
+      args.run_lock = run_lock;
+      for ( i = 0; i < n_queues; i++ )
+      {
+         FLA_Lock_init( &(args.run_lock[i]) );
+      }
+      dep_lock = ( FLA_Lock* ) FLA_malloc( n_threads * sizeof( FLA_Lock ) );
+      war_lock = ( FLA_Lock* ) FLA_malloc( n_threads * sizeof( FLA_Lock ) );
+      args.dep_lock = dep_lock;
+      args.war_lock = war_lock;
+      for ( i = 0; i < n_threads; i++ )
+      {
+         FLA_Lock_init( &(args.dep_lock[i]) );
+         FLA_Lock_init( &(args.war_lock[i]) );
+      }
+      cac_lock = ( FLA_Lock* ) FLA_malloc( n_caches  * sizeof( FLA_Lock ) );
+      args.cac_lock = cac_lock;
+      for ( i = 0; i < n_caches; i++ )
+      {
+         FLA_Lock_init( &(args.cac_lock[i]) );
+      }
    }
-
-   // Initialize the dep and war locks for thread i.
-   for ( i = 0; i < n_threads; i++ )
+   else
    {
-      FLA_Lock_init( &(args.dep_lock[i]) );
-      FLA_Lock_init( &(args.war_lock[i]) );
-   }
-
-   // Initialize the cac locks for each cache.
-   for ( i = 0; i < n_caches; i++ )
-   {
-      FLA_Lock_init( &(args.cac_lock[i]) );
+      args.all_lock = NULL;
+      args.run_lock = NULL;
+      args.dep_lock = NULL;
+      args.war_lock = NULL;
+      args.cac_lock = NULL;
    }
 #endif
 
@@ -320,13 +366,39 @@ void FLASH_Queue_exec( void )
    args.gpu_log = gpu_log;
 #endif
 
+#ifdef FLA_ENABLE_HIP
+#ifdef FLA_ENABLE_MULTITHREADING
+   if ( n_threads > 1 )
+   {
+      // Allocate and initialize the hip locks.
+      hip_lock = ( FLA_RWLock* ) FLA_malloc( n_threads * sizeof( FLA_RWLock ) );
+      args.hip_lock = hip_lock;
+      for ( i = 0; i < n_threads; i++ )
+         FLA_RWLock_init( &(args.hip_lock[i]) );
+   }
+   else
+      args.hip_lock = NULL;
+#endif
+   // Allocate and initialize HIP software cache.
+   hip = ( FLA_Obj_hip* ) FLA_malloc( hip_n_blocks * n_threads * sizeof( FLA_Obj_hip ) );
+   args.hip = hip;
+
+   for ( i = 0; i < hip_n_blocks * n_threads; i++ )
+   {
+      args.hip[i].obj.base   = NULL;
+      args.hip[i].buffer_hip = NULL;
+      args.hip[i].clean      = TRUE;
+      args.hip[i].request    = FALSE;
+   }
+#endif
+
    // Initialize tasks with critical information.
    FLASH_Queue_init_tasks( ( void* ) &args );
-   
+
    // Display verbose output before free all tasks. 
    if ( FLASH_Queue_get_verbose_output() )
       FLASH_Queue_verbose_output();
-   
+
    // Start timing the parallel execution.
    dtime = FLA_Clock();
 
@@ -344,7 +416,7 @@ void FLASH_Queue_exec( void )
 
 #ifdef FLA_ENABLE_MULTITHREADING   
    // Destroy the locks.
-   FLA_Lock_destroy( &(args.all_lock) );
+   FLA_Lock_destroy( args.all_lock );
 
    for ( i = 0; i < n_queues; i++ )
    {
@@ -363,10 +435,11 @@ void FLASH_Queue_exec( void )
    }
 
    // Deallocate memory.
-   FLA_free( run_lock );
-   FLA_free( dep_lock );
-   FLA_free( war_lock );
-   FLA_free( cac_lock );
+   if ( args.all_lock != NULL ) FLA_free( args.all_lock );
+   if ( run_lock != NULL ) FLA_free( run_lock );
+   if ( dep_lock != NULL ) FLA_free( dep_lock );
+   if ( war_lock != NULL ) FLA_free( war_lock );
+   if ( cac_lock != NULL ) FLA_free( cac_lock );
 #endif
 
    FLA_free( cache );
@@ -382,6 +455,15 @@ void FLASH_Queue_exec( void )
    FLA_free( gpu );
    FLA_free( victim );
    FLA_free( gpu_log );
+#endif
+
+#ifdef FLA_ENABLE_HIP
+#ifdef FLA_ENABLE_MULTITHREADING
+   for ( i = 0; i < n_threads; i++ )
+      FLA_RWLock_destroy( &(args.hip_lock[i]) );
+   if ( hip_lock != NULL ) FLA_free( hip_lock );
+#endif
+   FLA_free( hip );
 #endif
 
    // Reset values for next call to FLASH_Queue_exec().
@@ -414,6 +496,12 @@ void FLASH_Queue_init_tasks( void* arg )
    FLA_Obj        obj;
 
 #ifdef FLA_ENABLE_GPU
+   dim_t block_size      = 0;
+   FLA_Datatype datatype = FLA_FLOAT;
+   dim_t datatype_size   = FLA_Obj_datatype_size( datatype );
+#endif
+
+#ifdef FLA_ENABLE_HIP
    dim_t block_size      = 0;
    FLA_Datatype datatype = FLA_FLOAT;
    dim_t datatype_size   = FLA_Obj_datatype_size( datatype );
@@ -533,6 +621,54 @@ void FLASH_Queue_init_tasks( void* arg )
          }
       }
 #endif
+
+#ifdef FLA_ENABLE_HIP
+      for ( j = 0; j < t->n_output_args + t->n_input_args; j++ )
+      {
+         // Find the correct input or output argument.
+         if ( j < t->n_output_args )
+            obj = t->output_arg[j];
+         else
+            obj = t->input_arg[j - t->n_output_args];
+
+         // Macroblock is used.
+         if ( FLA_Obj_elemtype( obj ) == FLA_MATRIX )
+         {
+            dim_t    jj, kk;
+            dim_t    m   = FLA_Obj_length( obj );
+            dim_t    n   = FLA_Obj_width( obj );
+            dim_t    cs  = FLA_Obj_col_stride( obj );
+            FLA_Obj* buf = FLASH_OBJ_PTR_AT( obj );
+
+            // Check each block in macroblock.
+            for ( jj = 0; jj < n; jj++ )
+            {
+               for ( kk = 0; kk < m; kk++ )
+               {
+                  obj = *( buf + jj * cs + kk );
+
+                  block_size = max( FLA_Obj_length( obj ) * FLA_Obj_width( obj ), block_size );
+
+                  if ( jj == 0 && FLA_Obj_datatype( obj ) != datatype && FLA_Obj_datatype_size( FLA_Obj_datatype( obj ) ) > datatype_size )
+                  {
+                     datatype      = FLA_Obj_datatype( obj );
+                     datatype_size = FLA_Obj_datatype_size( datatype );
+                  }
+               }
+            }
+         }
+         else // Regular block.
+         {
+            block_size = max( FLA_Obj_length( obj ) * FLA_Obj_width( obj ), block_size );
+
+            if ( FLA_Obj_datatype( obj ) != datatype && FLA_Obj_datatype_size( FLA_Obj_datatype( obj ) ) > datatype_size )
+            {
+               datatype      = FLA_Obj_datatype( obj );
+               datatype_size = FLA_Obj_datatype_size( datatype );
+            }
+         }
+      }
+#endif
       
       // Find the first blocks accessed each task.
       if ( n_prefetch < size )
@@ -619,6 +755,11 @@ void FLASH_Queue_init_tasks( void* arg )
    args->datatype   = datatype;
 #endif
 
+#ifdef FLA_ENABLE_HIP
+   args->block_size = block_size;
+   args->datatype   = datatype;
+#endif
+
    return;
 }
 
@@ -690,6 +831,10 @@ FLASH_Task* FLASH_Queue_wait_dequeue( int queue, int cache, void* arg )
    enabled = FLASH_Queue_get_enabled_gpu();
 #endif
 
+#ifdef FLA_ENABLE_HIP
+   enabled = FLASH_Queue_get_enabled_hip();
+#endif
+
    if ( args->wait_queue[queue].n_tasks > 0 )
    {
       // Dequeue the first task.
@@ -711,13 +856,24 @@ FLASH_Task* FLASH_Queue_wait_dequeue( int queue, int cache, void* arg )
             {
 #ifdef FLA_ENABLE_GPU
 #ifdef FLA_ENABLE_MULTITHREADING
-               FLA_Lock_acquire( &(args->gpu_lock[cache]) ); // G ***      
+               FLA_Lock_acquire( &(args->gpu_lock[cache]) ); // G ***
 #endif
                // Find a task where the task has blocks currently in GPU.
                t = FLASH_Queue_wait_dequeue_block( queue, cache, arg );
                
 #ifdef FLA_ENABLE_MULTITHREADING      
                FLA_Lock_release( &(args->gpu_lock[cache]) ); // G ***
+#endif
+#endif
+#ifdef FLA_ENABLE_HIP
+#ifdef FLA_ENABLE_MULTITHREADING
+               FLA_RWLock_write_acquire( &(args->hip_lock[cache]) ); // G ***      
+#endif
+               // Find a task where the task has blocks currently on a HIP device.
+               t = FLASH_Queue_wait_dequeue_block( queue, cache, arg );
+
+#ifdef FLA_ENABLE_MULTITHREADING      
+               FLA_RWLock_release( &(args->hip_lock[cache]) ); // G ***
 #endif
 #endif
             }
@@ -800,6 +956,14 @@ FLASH_Task* FLASH_Queue_wait_dequeue_block( int queue, int cache, void* arg )
       size = FLASH_Queue_get_gpu_num_blocks();
 #endif
 
+#ifdef FLA_ENABLE_HIP
+   enabled = FLASH_Queue_get_enabled_hip();
+
+   // If using HIP, then only check HIP and not the cache.
+   if ( enabled )
+      size = FLASH_Queue_get_hip_num_blocks();
+#endif
+
    t = args->wait_queue[queue].head;
    
    // Check if any of the output blocks are in the cache.
@@ -815,6 +979,9 @@ FLASH_Task* FLASH_Queue_wait_dequeue_block( int queue, int cache, void* arg )
          {
 #ifdef FLA_ENABLE_GPU
             mem = args->gpu[cache * size + j].obj;
+#endif
+#ifdef FLA_ENABLE_HIP
+            mem = args->hip[cache * size + j].obj;
 #endif
          }
          else
@@ -1175,11 +1342,7 @@ FLASH_Task* FLASH_Queue_work_stealing( int queue, void *arg )
       rand_s( &q );
       q = q % n_queues;
 #else
-#ifdef FLA_ENABLE_TIDSP
       q = rand() % n_queues;
-#else
-      q = lrand48() % n_queues;
-#endif
 #endif
    }
    while ( q == queue );
@@ -2038,6 +2201,818 @@ void FLASH_Queue_flush_gpu( int thread, void *arg )
 
 #endif
 
+
+#ifdef FLA_ENABLE_HIP
+
+void FLASH_Queue_create_hip( int thread, void *arg )
+/*----------------------------------------------------------------------------
+
+   FLASH_Queue_create_hip
+
+----------------------------------------------------------------------------*/
+{
+   FLASH_Queue_vars* args = ( FLASH_Queue_vars* ) arg;
+   int i;
+   dim_t hip_n_blocks     = FLASH_Queue_get_hip_num_blocks();
+   dim_t block_size       = args->block_size;
+   FLA_Datatype datatype  = args->datatype;
+
+   // Exit if not using HIP.
+   if ( !FLASH_Queue_get_enabled_hip() )
+      return;
+
+   // Bind thread to a HIP device
+   FLASH_Queue_bind_hip( thread );
+
+#ifdef FLA_ENABLE_MULTITHREADING
+   FLA_RWLock_write_acquire( &(args->hip_lock[thread]) ); // G ***
+#endif
+
+   // Allocate the static block cache on device if managed memory is not used
+   if ( ! FLASH_Queue_get_malloc_managed_enabled_hip() )
+   {
+      // Allocate the memory on the HIP device for all the blocks a priori.
+      for ( i = 0; i < hip_n_blocks; i++ )
+         FLASH_Queue_alloc_async_hip( thread,
+                                block_size,
+                                datatype,
+                                &(args->hip[thread * hip_n_blocks + i].buffer_hip) );
+   }
+   else
+   {
+      // write something into the buffer_hip pointer to make it unique for tracking
+      for ( i = 0; i < hip_n_blocks; i++ )
+         args->hip[thread * hip_n_blocks + i].buffer_hip = (void*) (thread * hip_n_blocks + i);
+   }
+#ifdef FLA_ENABLE_MULTITHREADING
+   FLA_RWLock_release( &(args->hip_lock[thread]) ); // G ***
+#endif
+
+   return;
+}
+
+
+void FLASH_Queue_destroy_hip( int thread, void *arg )
+/*----------------------------------------------------------------------------
+
+   FLASH_Queue_destroy_hip
+
+----------------------------------------------------------------------------*/
+{
+   FLASH_Queue_vars* args = ( FLASH_Queue_vars* ) arg;
+   int i;
+   dim_t hip_n_blocks = FLASH_Queue_get_hip_num_blocks();
+   FLA_Obj_hip hip_obj;
+
+   // Exit if not using HIP.
+   if ( !FLASH_Queue_get_enabled_hip() )
+      return;
+
+   // Exit if managed memory is used
+   if ( FLASH_Queue_get_malloc_managed_enabled_hip( ) )
+      return;
+
+#ifdef FLA_ENABLE_MULTITHREADING
+   FLA_RWLock_read_acquire( &(args->hip_lock[thread]) ); // G ***
+#endif
+
+   // Examine every block left on the HIP device.
+   for ( i = 0; i < hip_n_blocks; i++ )
+   {
+      hip_obj = args->hip[thread * hip_n_blocks + i];
+
+      // Flush the blocks that are dirty.
+      if ( hip_obj.obj.base != NULL && !hip_obj.clean )
+         FLASH_Queue_read_async_hip( thread, hip_obj.obj, hip_obj.buffer_hip );
+      // Free the memory on the HIP for all the blocks.
+      FLASH_Queue_free_async_hip( thread, hip_obj.buffer_hip );
+   }
+
+#ifdef FLA_ENABLE_MULTITHREADING
+   FLA_RWLock_release( &(args->hip_lock[thread]) ); // G ***
+#endif
+
+   return;
+}
+
+FLA_Bool FLASH_Queue_exec_hip( FLASH_Task *t, void *arg )
+/*----------------------------------------------------------------------------
+
+   FLASH_Queue_exec_hip
+
+----------------------------------------------------------------------------*/
+{
+   void** input_arg;
+   void** output_arg;
+
+   if ( t == NULL )
+      return TRUE;
+
+   // If not using a HIP device, then execute on CPU.
+   if ( !FLASH_Queue_get_enabled_hip() )
+   {
+      FLASH_Queue_exec_task( t );
+
+      return TRUE;
+   }
+
+   // Check if all the operands are ready and up to date.
+   if ( !FLASH_Queue_check_hip( t, arg ) )
+   {
+      FLASH_Queue_vars* args = ( FLASH_Queue_vars* ) arg;
+      int queue = t->queue;
+      t->hit = FALSE;
+
+#ifdef FLA_ENABLE_MULTITHREADING
+      FLA_Lock_acquire( &(args->run_lock[queue]) ); // R ***
+#endif
+      // Reenqueue the task if the blocks are not all flushed.
+      FLASH_Queue_wait_enqueue( t, arg );
+
+#ifdef FLA_ENABLE_MULTITHREADING
+      FLA_Lock_release( &(args->run_lock[queue]) ); // R ***
+#endif
+
+      return FALSE;
+   }
+
+   // If HIP is enabled, but the task is not supported for HIP execution.
+   if ( !t->enabled_hip )
+   {
+      int i, j, k;
+      int thread        = t->thread;
+      int n_input_args  = t->n_input_args;
+      int n_output_args = t->n_output_args;
+      int n_threads     = FLASH_Queue_get_num_threads();
+      FLA_Bool duplicate;
+      FLA_Obj  obj;
+
+#ifdef FLA_ENABLE_HIP_DEBUG
+      printf("DEBUG: Task not HIP enabled! Name: %s\n", t->name);
+#endif
+
+      // Check the blocks on each HIP device.
+      for ( k = 0; k < n_threads; k++ )
+      {
+         // Check the input and output arguments on the HIP devices.
+         for ( i = 0; i < n_input_args + n_output_args; i++ )
+         {
+            // Check for duplicate blocks.
+            duplicate = FALSE;
+
+            // Find the correct input or output argument.
+            if ( i < n_input_args )
+            {
+               obj = t->input_arg[i];
+
+               for ( j = 0; j < n_output_args && !duplicate; j++ )
+               {
+                  if ( obj.base == t->output_arg[j].base )
+                     duplicate = TRUE;
+               }
+
+               for ( j = 0; j < i && !duplicate; j++ )
+               {
+                  if ( obj.base == t->input_arg[j].base )
+                     duplicate = TRUE;
+               }
+            }
+            else
+            {
+               obj = t->output_arg[i - n_input_args];
+
+               for ( j = 0; j < i - n_input_args && !duplicate; j++ )
+               {
+                  if ( obj.base == t->output_arg[j].base )
+                     duplicate = TRUE;
+               }
+            }
+
+            // If the block has not been processed before.
+            if ( !duplicate )
+            {
+               // Macroblock is used.
+               if ( FLA_Obj_elemtype( obj ) == FLA_MATRIX )
+               {
+                  dim_t    jj, kk;
+                  dim_t    m    = FLA_Obj_length( obj );
+                  dim_t    n    = FLA_Obj_width( obj );
+                  dim_t    cs   = FLA_Obj_col_stride( obj );
+                  FLA_Obj* buf  = FLASH_OBJ_PTR_AT( obj );
+
+                  // Clear each block in macroblock.
+                  for ( jj = 0; jj < n; jj++ )
+                  {
+                     for ( kk = 0; kk < m; kk++ )
+                     {
+                        obj = *( buf + jj * cs + kk );
+
+                        // Flush the block to main memory if it is on the HIP device.
+                        if ( k == thread )
+                           FLASH_Queue_flush_block_hip( obj, k, arg );
+
+                        // Invalidate output block on all HIP devices.
+                        if ( i >= n_input_args )
+                           FLASH_Queue_invalidate_block_hip( obj, k, arg );
+                     }
+                  }
+               }
+               else
+               {
+                  // Flush the block to main memory if it is on the HIP device.
+                  if ( k == thread )
+                     FLASH_Queue_flush_block_hip( obj, k, arg );
+
+                  // Invalidate output block on all HIP devices.
+                  if ( i >= n_input_args )
+                     FLASH_Queue_invalidate_block_hip( obj, k, arg );
+               }
+            }
+         }
+      }
+
+      // Execute the task on CPU instead of HIP device.
+      FLASH_Queue_exec_task( t );
+
+      return TRUE;
+   }
+
+   // Gather the pointers for the data on the HIP device.
+   input_arg = ( void** ) FLA_malloc( t->n_input_args * sizeof( void* ) );
+   output_arg = ( void** ) FLA_malloc( t->n_output_args * sizeof( void* ) );
+
+   // Bring all the blocks to the HIP device.
+   FLASH_Queue_update_hip( t, input_arg, output_arg, arg );
+
+   // Execute the task on the HIP device.
+   FLASH_Queue_exec_task_hip( t, input_arg, output_arg );
+
+   // Mark all the output blocks as dirty.
+   FLASH_Queue_mark_hip( t, arg );
+
+   // Free memory.
+   FLA_free( input_arg );
+   FLA_free( output_arg );
+
+   return TRUE;
+}
+
+FLA_Bool FLASH_Queue_check_hip( FLASH_Task *t, void *arg )
+/*----------------------------------------------------------------------------
+
+   FLASH_Queue_check_hip
+
+----------------------------------------------------------------------------*/
+{
+   int i, j, k;
+   int thread        = t->thread;
+   int n_input_args  = t->n_input_args;
+   int n_output_args = t->n_output_args;
+   int n_threads     = FLASH_Queue_get_num_threads();
+   FLA_Bool r_val    = TRUE;
+   FLA_Bool t_val;
+   FLA_Bool duplicate;
+   FLA_Obj  obj;
+
+   // Check the input and output arguments on the HIP devices.
+   for ( i = 0; i < n_input_args + n_output_args; i++ )
+   {
+      // Check for duplicate blocks.
+      duplicate = FALSE;
+
+      // Find the correct input or output argument.
+      if ( i < n_input_args )
+      {
+         obj = t->input_arg[i];
+
+         for ( j = 0; j < n_output_args && !duplicate; j++ )
+         {
+            if ( obj.base == t->output_arg[j].base )
+               duplicate = TRUE;
+         }
+
+         for ( j = 0; j < i && !duplicate; j++ )
+         {
+            if ( obj.base == t->input_arg[j].base )
+               duplicate = TRUE;
+         }
+      }
+      else
+      {
+         obj = t->output_arg[i - n_input_args];
+
+         for ( j = 0; j < i - n_input_args && !duplicate; j++ )
+         {
+            if ( obj.base == t->output_arg[j].base )
+               duplicate = TRUE;
+         }
+      }
+
+      // If the block has not been processed before.
+      if ( !duplicate )
+      {
+         // Macroblock is used.
+         if ( FLA_Obj_elemtype( obj ) == FLA_MATRIX )
+         {
+            dim_t    jj, kk;
+            dim_t    m    = FLA_Obj_length( obj );
+            dim_t    n    = FLA_Obj_width( obj );
+            dim_t    cs   = FLA_Obj_col_stride( obj );
+            FLA_Obj* buf  = FLASH_OBJ_PTR_AT( obj );
+
+            // Clear each block in macroblock.
+            for ( jj = 0; jj < n; jj++ )
+            {
+               for ( kk = 0; kk < m; kk++ )
+               {
+                  obj = *( buf + jj * cs + kk );
+
+                  t_val = TRUE;
+
+                  // Check to see if the block is dirty on another HIP device.
+                  for ( k = 0; k < n_threads && t_val; k++ )
+                     if ( k != thread )
+                        t_val = t_val && FLASH_Queue_check_block_hip( obj, k, arg );
+
+                  r_val = r_val && t_val;
+               }
+            }
+         }
+         else
+         {
+            t_val = TRUE;
+
+            // Check to see if the block is dirty on another HIP device.
+            for ( k = 0; k < n_threads && t_val; k++ )
+               if ( k != thread )
+                  t_val = t_val && FLASH_Queue_check_block_hip( obj, k, arg );
+
+            r_val = r_val && t_val;
+         }
+      }
+   }
+
+   return r_val;
+}
+
+
+FLA_Bool FLASH_Queue_check_block_hip( FLA_Obj obj, int thread, void *arg )
+/*----------------------------------------------------------------------------
+
+   FLASH_Queue_check_block_hip
+
+----------------------------------------------------------------------------*/
+{
+   FLASH_Queue_vars* args = ( FLASH_Queue_vars* ) arg;
+   int k;
+   dim_t hip_n_blocks = FLASH_Queue_get_hip_num_blocks();
+   FLA_Bool r_val = TRUE;
+
+#ifdef FLA_ENABLE_MULTITHREADING
+   FLA_RWLock_read_acquire( &(args->hip_lock[thread]) ); // G ***
+#endif
+
+   // Locate the position of the block on the HIP device.
+   for ( k = 0; k < hip_n_blocks; k++ )
+      if ( obj.base == args->hip[thread * hip_n_blocks + k].obj.base )
+         break;
+
+   if ( k < hip_n_blocks )
+   {
+      // Request this block if it is dirty.
+      if ( !args->hip[thread * hip_n_blocks + k].clean )
+      {
+         r_val = FALSE;
+         if ( !args->hip[thread * hip_n_blocks + k].request )
+         {
+            // drop read lock, acquire write, re-check clean to avoid races
+#ifdef FLA_ENABLE_MULTITHREADING
+            FLA_RWLock_release( &(args->hip_lock[thread]) );
+            FLA_RWLock_write_acquire( &(args->hip_lock[thread]) );
+#endif
+            if ( !args->hip[thread * hip_n_blocks + k].clean )
+               args->hip[thread * hip_n_blocks + k].request = TRUE;
+         }
+      }
+   }
+
+#ifdef FLA_ENABLE_MULTITHREADING
+   FLA_RWLock_release( &(args->hip_lock[thread]) ); // G ***
+#endif
+
+   return r_val;
+}
+
+
+void FLASH_Queue_update_hip( FLASH_Task *t,
+                             void **input_arg,
+                             void **output_arg,
+                             void *arg )
+/*----------------------------------------------------------------------------
+
+   FLASH_Queue_update_hip
+
+----------------------------------------------------------------------------*/
+{
+   int i, j, k;
+   int thread    = t->thread;
+   int n_threads = FLASH_Queue_get_num_threads();
+   FLA_Bool duplicate;
+
+   // None of the arguments can be macroblocks yet.
+   // Complicating factor is copying macroblock to contiguous memory on HIP device.
+
+   // Bring the input arguments to the HIP device.
+   for ( i = t->n_input_args - 1; i >= 0; i-- )
+   {
+      // Check for duplicate blocks.
+      duplicate = FALSE;
+
+      for ( j = 0; j < t->n_output_args && !duplicate; j++ )
+      {
+         if ( t->input_arg[i].base == t->output_arg[j].base )
+            duplicate = TRUE;
+      }
+
+      for ( j = 0; j < i && !duplicate; j++ )
+      {
+         if ( t->input_arg[i].base == t->input_arg[j].base )
+            duplicate = TRUE;
+      }
+
+      // If the input block has not been processed before.
+      if ( !duplicate )
+      {
+         FLASH_Queue_update_block_hip( t->input_arg[i], input_arg + i, thread, arg );
+      }
+      else
+      {
+         input_arg[i] = NULL;
+      }
+   }
+
+   // Bring the output arguments to the HIP device.
+   for ( i = t->n_output_args - 1; i >= 0; i-- )
+   {
+      // Check for duplicate blocks.
+      duplicate = FALSE;
+
+      for ( j = 0; j < i && !duplicate; j++ )
+      {
+         if ( t->output_arg[i].base == t->output_arg[j].base )
+            duplicate = TRUE;
+      }
+
+      // If the output block has not been processed before.
+      if ( !duplicate )
+      {
+         FLASH_Queue_update_block_hip( t->output_arg[i], output_arg + i, thread, arg );
+
+         // Invalidate output blocks on all other HIP devices.
+         for ( k = 0; k < n_threads; k++ )
+            if ( k != thread )
+               FLASH_Queue_invalidate_block_hip( t->output_arg[i], k, arg );
+      }
+      else
+      {
+         output_arg[i] = NULL;
+      }
+   }
+
+   // Check to see if there are any duplicates.
+   for ( i = t->n_input_args - 1; i >= 0; i-- )
+   {
+      for ( j = 0; j < t->n_output_args && input_arg[i] == NULL; j++ )
+      {
+         if ( t->input_arg[i].base == t->output_arg[j].base )
+            input_arg[i] = output_arg[j];
+      }
+
+      for ( j = 0; j < i && input_arg[i] == NULL; j++ )
+      {
+         if ( t->input_arg[i].base == t->input_arg[j].base )
+            input_arg[i] = input_arg[j];
+      }
+   }
+
+   // Check to see if there are any duplicates.
+   for ( i = t->n_output_args - 1; i >= 0; i-- )
+   {
+      for ( j = 0; j < i && output_arg[i] == NULL; j++ )
+      {
+         if ( t->output_arg[i].base == t->output_arg[j].base )
+            output_arg[i] = output_arg[j];
+      }
+   }
+
+   return;
+}
+
+
+void FLASH_Queue_update_block_hip( FLA_Obj obj,
+                                   void **buffer_hip,
+                                   int thread,
+                                   void *arg )
+/*----------------------------------------------------------------------------
+
+   FLASH_Queue_update_block_hip
+
+----------------------------------------------------------------------------*/
+{
+   FLASH_Queue_vars* args = ( FLASH_Queue_vars* ) arg;
+   int j, k;
+   dim_t hip_n_blocks = FLASH_Queue_get_hip_num_blocks();
+   FLA_Bool transfer = FALSE;
+   FLA_Bool evict = FALSE;
+   FLA_Obj_hip evict_obj;
+   FLA_Obj_hip hip_obj;
+
+#ifdef FLA_ENABLE_MULTITHREADING
+   FLA_RWLock_write_acquire( &(args->hip_lock[thread]) ); // G ***
+#endif
+
+   // Locate the position of the block on the HIP device.
+   for ( k = 0; k < hip_n_blocks - 1; k++ )
+      if ( obj.base == args->hip[thread * hip_n_blocks + k].obj.base )
+         break;
+
+   // Save the pointer to the data on the HIP device.
+   buffer_hip[0] = args->hip[thread * hip_n_blocks + k].buffer_hip;
+
+   // Save the victim block.
+   evict_obj = args->hip[thread * hip_n_blocks + k];
+
+   // The block is not already in the HIP device.
+   if ( obj.base != args->hip[thread * hip_n_blocks + k].obj.base )
+   {
+      // Save for data transfer outside of critical section.
+      transfer = TRUE;
+
+      // Save for eviction outside of critical section.
+      if ( evict_obj.obj.base != NULL && !evict_obj.clean )
+      {
+         evict = TRUE;
+         // Start async read
+         FLASH_Queue_read_async_hip( thread, evict_obj.obj, evict_obj.buffer_hip );
+      }
+
+      // Save the block in the data structure.
+      args->hip[thread * hip_n_blocks + k].obj = obj;
+
+      // Make sure the new block is clean.
+      args->hip[thread * hip_n_blocks + k].clean   = TRUE;
+      args->hip[thread * hip_n_blocks + k].request = FALSE;
+   }
+
+   // Use the block on the HIP device that is a hit or LRU.
+   hip_obj = args->hip[thread * hip_n_blocks + k];
+
+   // Shift all the previous tasks for LRU replacement.
+   for ( j = k; j > 0; j-- )
+      args->hip[thread * hip_n_blocks + j] = args->hip[thread * hip_n_blocks + j - 1];
+
+   // Place the block on the cache as the most recently used.
+   args->hip[thread * hip_n_blocks] = hip_obj;
+
+   // Evict and flush the LRU dirty block.
+   if ( evict )
+   {
+      FLASH_Queue_sync_device_hip( thread );
+   }
+
+#ifdef FLA_ENABLE_MULTITHREADING
+   FLA_RWLock_release( &(args->hip_lock[thread]) ); // G ***
+#endif
+
+   // Move the block to the HIP device.
+   if ( transfer )
+      FLASH_Queue_write_async_hip( thread, hip_obj.obj, hip_obj.buffer_hip );
+
+   return;
+}
+
+
+void FLASH_Queue_mark_hip( FLASH_Task *t, void *arg )
+/*----------------------------------------------------------------------------
+
+   FLASH_Queue_mark_hip
+
+----------------------------------------------------------------------------*/
+{
+   FLASH_Queue_vars* args = ( FLASH_Queue_vars* ) arg;
+   int i, j, k;
+   int thread = t->thread;
+   dim_t hip_n_blocks = FLASH_Queue_get_hip_num_blocks();
+   FLA_Bool duplicate;
+   FLA_Obj  obj;
+
+   // Mark all the output blocks on the HIP device as dirty.
+   for ( i = t->n_output_args - 1; i >= 0; i-- )
+   {
+      obj = t->output_arg[i];
+
+      // Check for duplicate blocks.
+      duplicate = FALSE;
+
+      for ( j = 0; j < i && !duplicate; j++ )
+      {
+         if ( obj.base == t->output_arg[j].base )
+            duplicate = TRUE;
+      }
+
+      // If the output block has not been processed before.
+      if ( !duplicate )
+      {
+#ifdef FLA_ENABLE_MULTITHREADING
+         FLA_RWLock_write_acquire( &(args->hip_lock[thread]) ); // G ***
+#endif
+
+         // Locate the position of the block on the HIP device.
+         for ( k = 0; k < hip_n_blocks; k++ )
+            if ( obj.base == args->hip[thread * hip_n_blocks + k].obj.base )
+               break;
+
+         if ( k < hip_n_blocks )
+         {
+            // Change the bits for the new dirty block.
+            args->hip[thread * hip_n_blocks + k].clean   = FALSE;
+            args->hip[thread * hip_n_blocks + k].request = FALSE;
+         }
+
+#ifdef FLA_ENABLE_MULTITHREADING
+         FLA_RWLock_release( &(args->hip_lock[thread]) ); // G ***
+#endif
+      }
+   }
+
+   return;
+}
+
+
+void FLASH_Queue_invalidate_block_hip( FLA_Obj obj, int thread, void *arg )
+/*----------------------------------------------------------------------------
+
+   FLASH_Queue_invalidate_block_hip
+
+----------------------------------------------------------------------------*/
+{
+   FLASH_Queue_vars* args = ( FLASH_Queue_vars* ) arg;
+   int j, k;
+   dim_t hip_n_blocks = FLASH_Queue_get_hip_num_blocks();
+   FLA_Obj_hip hip_obj;
+
+#ifdef FLA_ENABLE_MULTITHREADING
+   FLA_RWLock_write_acquire( &(args->hip_lock[thread]) ); // G ***
+#endif
+
+   // Locate the position of the block on the HIP device.
+   for ( k = 0; k < hip_n_blocks; k++ )
+      if ( obj.base == args->hip[thread * hip_n_blocks + k].obj.base )
+         break;
+
+   // The block is owned by another HIP device.
+   if ( k < hip_n_blocks )
+   {
+      // Invalidate the block.
+      args->hip[thread * hip_n_blocks + k].obj.base = NULL;
+
+      args->hip[thread * hip_n_blocks + k].clean    = TRUE;
+      args->hip[thread * hip_n_blocks + k].request  = FALSE;
+
+      // Save the block that will be invalidated.
+      hip_obj = args->hip[thread * hip_n_blocks + k];
+
+      // Shift all the blocks for the invalidated block.
+      for ( j = k; j < hip_n_blocks - 1; j++ )
+         args->hip[thread * hip_n_blocks + j] = args->hip[thread * hip_n_blocks + j + 1];
+
+      // Move to the LRU block.
+      args->hip[thread * hip_n_blocks + hip_n_blocks - 1] = hip_obj;
+   }
+
+#ifdef FLA_ENABLE_MULTITHREADING
+   FLA_RWLock_release( &(args->hip_lock[thread]) ); // G ***
+#endif
+
+   return;
+}
+
+
+void FLASH_Queue_flush_block_hip( FLA_Obj obj, int thread, void *arg )
+/*----------------------------------------------------------------------------
+
+   FLASH_Queue_flush_block_hip
+
+----------------------------------------------------------------------------*/
+{
+   FLASH_Queue_vars* args = ( FLASH_Queue_vars* ) arg;
+   int k;
+   dim_t hip_n_blocks = FLASH_Queue_get_hip_num_blocks();
+   FLA_Bool transfer = FALSE;
+   FLA_Obj_hip hip_obj;
+
+#ifdef FLA_ENABLE_MULTITHREADING
+   FLA_RWLock_read_acquire( &(args->hip_lock[thread]) ); // G ***
+#endif
+
+   // Locate the position of the block on the HIP device.
+   for ( k = 0; k < hip_n_blocks; k++ )
+      if ( obj.base == args->hip[thread * hip_n_blocks + k].obj.base )
+      {
+         // The block is owned by the HIP device.
+	 // Save the block that will be flushed.
+         hip_obj = args->hip[thread * hip_n_blocks + k];
+
+         // If the block is dirty, then flush it.
+         if ( hip_obj.obj.base != NULL && !hip_obj.clean )
+            transfer = TRUE;
+         break;
+      }
+
+#ifdef FLA_ENABLE_MULTITHREADING
+   FLA_RWLock_release( &(args->hip_lock[thread]) ); // G ***
+#endif
+
+   // Exit early if a flush is not required.
+   if ( !transfer )
+      return;
+
+   // Flush the block outside the critical section.
+   FLASH_Queue_read_hip( thread, hip_obj.obj, hip_obj.buffer_hip );
+
+#ifdef FLA_ENABLE_MULTITHREADING
+   FLA_RWLock_write_acquire( &(args->hip_lock[thread]) ); // G ***
+#endif
+
+   // Locate the position of the block on the HIP device.
+   for ( k = 0; k < hip_n_blocks; k++ )
+      if ( obj.base == args->hip[thread * hip_n_blocks + k].obj.base )
+      {
+         // Update the bits for the flushed block.
+         args->hip[thread * hip_n_blocks + k].clean   = TRUE;
+         args->hip[thread * hip_n_blocks + k].request = FALSE;
+         break;
+      }
+
+#ifdef FLA_ENABLE_MULTITHREADING
+   FLA_RWLock_release( &(args->hip_lock[thread]) ); // G ***
+#endif
+
+   return;
+}
+
+
+void FLASH_Queue_flush_hip( int thread, void *arg )
+/*----------------------------------------------------------------------------
+
+   FLASH_Queue_flush_hip
+
+----------------------------------------------------------------------------*/
+{
+   FLASH_Queue_vars* args = ( FLASH_Queue_vars* ) arg;
+   int k;
+   dim_t hip_n_blocks = FLASH_Queue_get_hip_num_blocks();
+   int n_transfer = 0;
+   FLA_Obj_hip hip_obj;
+
+   // Exit if not using HIP.
+   if ( !FLASH_Queue_get_enabled_hip() )
+      return;
+
+#ifdef FLA_ENABLE_MULTITHREADING
+   FLA_RWLock_write_acquire( &(args->hip_lock[thread]) ); // G ***
+#endif
+
+   for ( k = 0; k < hip_n_blocks; k++ )
+   {
+      // Save the block that might be flushed.
+      hip_obj = args->hip[thread * hip_n_blocks + k];
+
+      // Flush the block if it is dirty and requested.
+      if ( hip_obj.obj.base != NULL && !hip_obj.clean && hip_obj.request )
+      {
+         // Start async read of block
+         FLASH_Queue_read_async_hip( thread, hip_obj.obj, hip_obj.buffer_hip );
+         // Mark the block as clean - it will be once the device sync completes
+         // and prior to releasing the write lock
+         args->hip[thread * hip_n_blocks + k].clean   = TRUE;
+         args->hip[thread * hip_n_blocks + k].request = FALSE;
+         n_transfer++;
+      }
+   }
+
+   if ( n_transfer > 0 )
+      FLASH_Queue_sync_device_hip( thread );
+
+#ifdef FLA_ENABLE_MULTITHREADING
+   FLA_RWLock_release( &(args->hip_lock[thread]) ); // G ***
+#endif
+
+   return;
+}
+
+#endif // FLA_ENABLE_HIP
+
 #ifdef FLA_ENABLE_MULTITHREADING
 
 void FLASH_Queue_exec_parallel( void* arg )
@@ -2210,6 +3185,17 @@ void* FLASH_Queue_exec_parallel_function( void* arg )
    if ( enabled )
       cache = i;
 #endif
+#ifdef FLA_ENABLE_HIP
+   // Create memory in HIP.
+   FLASH_Queue_create_hip( i, ( void* ) args );
+
+   // Save whether HIP is enabled.
+   enabled = FLASH_Queue_get_enabled_hip();
+
+   // Only use each accelerator as its own cache when HIP is enabled.
+   if ( enabled )
+      cache = i;
+#endif
 
    // Prefetch blocks into the cache before execution.
    if ( caching && !enabled && i % n_cores == 0 )
@@ -2222,6 +3208,10 @@ void* FLASH_Queue_exec_parallel_function( void* arg )
       // Check to see if any blocks on GPU need to be flushed.
       FLASH_Queue_flush_gpu( i, ( void* ) args );
 #endif      
+#ifdef FLA_ENABLE_HIP
+      // Check to see if any blocks in HIP need to be flushed.
+      FLASH_Queue_flush_hip( i, ( void* ) args );
+#endif
 
       // Dequeue a task if there has not been one binded to thread.
       if ( r == NULL )
@@ -2258,6 +3248,9 @@ void* FLASH_Queue_exec_parallel_function( void* arg )
 #ifdef FLA_ENABLE_GPU         
          // Execute the task on GPU.
          committed = FLASH_Queue_exec_gpu( t, ( void* ) args );
+#elif defined(FLA_ENABLE_HIP)
+	 // Execute the task through HIP.
+         committed = FLASH_Queue_exec_hip( t, ( void* ) args );
 #else
          // Execute the task.
          FLASH_Queue_exec_task( t );
@@ -2282,7 +3275,7 @@ void* FLASH_Queue_exec_parallel_function( void* arg )
          }
       }
 
-      FLA_Lock_acquire( &(args->all_lock) ); // A ***
+      FLA_Lock_acquire( args->all_lock ); // A ***
 
       // Increment program counter.
       if ( available && committed )
@@ -2292,12 +3285,18 @@ void* FLASH_Queue_exec_parallel_function( void* arg )
       if ( args->pc >= n_tasks )
          condition = FALSE;
       
-      FLA_Lock_release( &(args->all_lock) ); // A ***
+      FLA_Lock_release( args->all_lock ); // A ***
    }
 
 #ifdef FLA_ENABLE_GPU
    // Destroy and flush contents of GPU back to main memory.
    FLASH_Queue_destroy_gpu( i, ( void* ) args );
+#endif
+
+#ifdef FLA_ENABLE_HIP
+   // Destroy and flush contents of accelerators back to main memory.
+   FLASH_Queue_destroy_hip( i, ( void* ) args );
+   FLASH_Queue_sync_hip( );
 #endif
    
 #if FLA_MULTITHREADING_MODEL == FLA_PTHREADS

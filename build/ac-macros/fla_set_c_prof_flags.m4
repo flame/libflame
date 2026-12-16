@@ -12,6 +12,10 @@ AC_DEFUN([FLA_SET_C_PROF_FLAGS],
 			gcc)
 				fla_c_prof_flags='-pg'
 			;;
+			dnl Clang: same flags as gcc.
+			*clang)
+				fla_c_prof_flags='-pg'
+			;;
 			dnl Intel cc.
 			icc)
 				fla_c_prof_flags='-p'
@@ -47,6 +51,10 @@ AC_DEFUN([FLA_SET_C_PROF_FLAGS],
 		case ${CC_VENDOR} in
 			dnl GNU gcc.
 			gcc)
+				fla_c_prof_flags=''
+			;;
+			dnl Clang: same flags as gcc.
+			*clang)
 				fla_c_prof_flags=''
 			;;
 			dnl Intel cc.

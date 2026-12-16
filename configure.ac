@@ -20,20 +20,12 @@ dnl ----------------------------------------------------------------------------
 
 dnl Initialize autoconf. The arguments here are autoconf macros defined to
 dnl their appropriate values elsewhere in the build directory.
-dnl AC_INIT([libflame],
-dnl         [r]m4_esyscmd_s([cat version]),
-dnl         [flame@cs.utexas.edu],
-dnl         [libflame],
-dnl         [http://www.cs.utexas.edu/users/flame/])
-AC_INIT([libflame],
-        [],
-        [flame@cs.utexas.edu],
-        [libflame],
-        [http://www.cs.utexas.edu/users/flame/])
+AC_INIT
+AC_CONFIG_SRCDIR([libflame])
 
 dnl Check for a good autoconf version. We need to do more research into the
 dnl functionality provided by various versions of autoconf.
-AC_PREREQ(2.15)
+AC_PREREQ([2.15])
 
 dnl Copyright notice for autoconf-generated configure script.
 AC_COPYRIGHT([[Copyright 2014 The University of Texas at Austin
@@ -261,6 +253,13 @@ FLA_REQUIRE_CC
 dnl Determine the C compiler vendor (CC_VENDOR).
 FLA_REQUIRE_CC_VENDOR
 
+dnl Check whether the user requested a specific Fortran compiler. If so, add it to the
+dnl front of the compiler search list. Otherwise do nothing.
+FLA_CHECK_WITH_FC
+
+dnl Determine the Fortran compiler (FC).
+FLA_REQUIRE_FC
+
 dnl Check whether the user requested a specific library archiver. If so, assign
 dnl it to the requested archiver variable. Otherwise do nothing.
 FLA_CHECK_WITH_AR
@@ -274,6 +273,12 @@ FLA_CHECK_WITH_RANLIB
 
 dnl Require ranlib.
 FLA_REQUIRE_RANLIB
+
+dnl Check for python interpreter.
+FLA_CHECK_WITH_PYTHON
+
+dnl Require a python interpeter.
+FLA_REQUIRE_PYTHON
 
 dnl Check for install.
 AC_PROG_INSTALL
@@ -309,6 +314,13 @@ dnl unless you know what you're doing! That goes for you too, Field!
 if test "$fla_enable_autodetect_f77_ldflags"       = "yes" -o \
         "$fla_enable_autodetect_f77_name_mangling" = "yes" ; then
 
+	dnl Before running AC_F77_LIBRARY_LDFLAGS, explicitly set F77 to the
+	dnl already-detected FC to prevent autoconf from searching for and picking
+	dnl a different/broken Fortran compiler (e.g., nvfortran).
+	if test -z "$F77" ; then
+		F77="$FC"
+	fi
+
 	AC_F77_LIBRARY_LDFLAGS
 fi
 
@@ -341,8 +353,6 @@ dnl ----------------------------------------------------------------------------
 dnl Checks for header files.
 dnl ----------------------------------------------------------------------------
 
-AC_HEADER_STDC
-
 dnl Itanium architectures seem to need this header, at least when compiling with
 dnl Intel compilers.
 AC_CHECK_HEADERS([ia64intrin.h])
@@ -358,6 +368,7 @@ dnl macro TIME_WITH_SYS_TIME. On some older systems, sys/time.h includes time.h,
 dnl but time.h is not protected against multiple inclusions, so programs should
 dnl not explicitly include both files.
 AC_HEADER_TIME
+
 
 
 
@@ -442,6 +453,17 @@ dnl Observe whether we're going to build and include the lapack2flame
 dnl compatibility layer.
 FLA_CHECK_ENABLE_LAPACK2FLAME
 
+dnl Observe whether we're going to build and include the lapack2flash
+dnl FLASH compatibility layer.
+FLA_CHECK_ENABLE_LAPACK2FLASH
+
+dnl Observe whether we're going to build c (f2c) or fortran files for
+dnl lapack2flash or lapack2flame compatibility layers.
+FLA_CHECK_ENABLE_LEGACY_LAPACK
+
+dnl Observe whether we're going to untar the reference lapack tar
+FLA_REQUIRE_REFERENCE_LAPACK
+
 dnl Observe whether we're going to enable external LAPACK for computing
 dnl subproblems.
 FLA_CHECK_ENABLE_EXTERNAL_LAPACK_FOR_SUBPROBLEMS
@@ -466,9 +488,18 @@ FLA_CHECK_ENABLE_SUPERMATRIX
 dnl Observe the GPU extension switch.
 FLA_CHECK_ENABLE_GPU
 
+dnl Observe the HIP extension switch.
+FLA_CHECK_ENABLE_HIP
+
 dnl Make sure the user did not request a weird combination of parallelization
 dnl options.
 FLA_REQUIRE_SUPERMATRIX_ENABLED
+
+dnl Make sure the user enabled multithreading if HIP is enabled.
+FLA_REQUIRE_MULTITHREADING_ENABLED
+
+dnl Make sure the user did not request both GPU and HIP options.
+FLA_REQUIRE_NOT_HIP_AND_GPU_ENABLED
 
 dnl Observe the vector intrinsics switch and type.
 FLA_CHECK_ENABLE_VECTOR_INTRINSICS
@@ -490,6 +521,9 @@ FLA_CHECK_ENABLE_DEBUG
 
 dnl Set the appropriate compiler profiling flags, if requested.
 FLA_CHECK_ENABLE_PROFILING
+
+dnl Set the appropriate compiler flags for LTO, if requested.
+FLA_CHECK_ENABLE_LTO
 
 dnl Observe whether we're going to perform internal error checking.
 FLA_CHECK_ENABLE_INTERNAL_ERROR_CHECKING
@@ -605,6 +639,24 @@ dnl Check for sqrt in the math library
 AC_CHECK_LIB([m],[sqrt])
 AC_CHECK_LIB([m],[fabs])
 AC_CHECK_LIB([m],[pow])
+
+dnl Windows targets should use the link checks instead of pkg-config.
+case "$host_os" in
+	mingw*|msys*|cygwin*|windows*|win32*|pw32*)
+		fla_use_pkg_config=no
+		AC_MSG_NOTICE([skipping pkg-config for Windows host $host])
+		;;
+	*)
+		fla_use_pkg_config=yes
+		PKG_PROG_PKG_CONFIG([0.20])
+		;;
+esac
+
+dnl Find BLAS library for testing
+FLA_FIND_BLAS
+
+dnl Find external LAPACK library for testing (only if lapack2flame is not enabled)
+FLA_FIND_LAPACK
 
 
 

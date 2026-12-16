@@ -9,6 +9,10 @@
 */
 
 #include "FLAME.h"
+#ifdef FLA_ENABLE_HIP
+#include <rocblas/rocblas.h>
+#include <rocsolver/rocsolver.h>
+#endif
 
 // --- FLAME to BLAS/LAPACK mappings -------------------------------------------
 
@@ -44,6 +48,43 @@ void FLA_Param_map_flame_to_netlib_trans( FLA_Trans trans, void* blas_trans )
 	}
 }
 
+#ifdef FLA_ENABLE_HIP
+rocblas_operation FLA_Param_map_flame_to_rocblas_trans( FLA_Trans trans, FLA_Bool is_real )
+{
+        if ( trans == FLA_NO_TRANSPOSE )
+        {
+                return rocblas_operation_none;
+        } else if ( trans == FLA_TRANSPOSE )
+        {
+                return rocblas_operation_transpose;
+        }
+        else if ( trans == FLA_CONJ_TRANSPOSE && is_real)
+        {
+                return rocblas_operation_transpose;
+        }
+        else if ( trans == FLA_CONJ_NO_TRANSPOSE && is_real )
+        {
+                return rocblas_operation_none;
+        }
+        else if ( trans == FLA_CONJ_TRANSPOSE && !is_real)
+        {
+                return rocblas_operation_conjugate_transpose;
+        }
+        else if ( trans == FLA_CONJ_NO_TRANSPOSE && !is_real)
+        {
+                // not supported by rocBLAS
+                fprintf( stderr, "FLA_CONJ_NO_TRANSPOSE not supported by rocBLAS.\n" );
+                FLA_Check_error_code( FLA_INVALID_TRANS );
+                return rocblas_operation_none; // to silence warning
+        }
+        else
+        {
+                FLA_Check_error_code( FLA_INVALID_TRANS );
+                return rocblas_operation_none; // to silence warning
+        }
+}
+#endif
+
 void FLA_Param_map_flame_to_netlib_uplo( FLA_Uplo uplo, void* blas_uplo )
 {
 	if ( uplo == FLA_LOWER_TRIANGULAR )
@@ -67,6 +108,25 @@ void FLA_Param_map_flame_to_netlib_uplo( FLA_Uplo uplo, void* blas_uplo )
 		FLA_Check_error_code( FLA_INVALID_UPLO );
 	}
 }
+
+#ifdef FLA_ENABLE_HIP
+rocblas_fill FLA_Param_map_flame_to_rocblas_uplo( FLA_Uplo uplo )
+{
+	if ( uplo == FLA_LOWER_TRIANGULAR )
+	{
+		return rocblas_fill_lower;
+	}
+	else if ( uplo == FLA_UPPER_TRIANGULAR )
+	{
+		return rocblas_fill_upper;
+	}
+	else
+	{
+		FLA_Check_error_code( FLA_INVALID_UPLO );
+		return rocblas_fill_lower; // to silence warning
+	}
+}
+#endif
 
 void FLA_Param_map_flame_to_netlib_side( FLA_Side side, void* blas_side )
 {
@@ -92,6 +152,25 @@ void FLA_Param_map_flame_to_netlib_side( FLA_Side side, void* blas_side )
 	}
 }
 
+#ifdef FLA_ENABLE_HIP
+rocblas_side FLA_Param_map_flame_to_rocblas_side( FLA_Side side )
+{
+	if ( side == FLA_LEFT )
+	{
+		return rocblas_side_left;
+	}
+	else if ( side == FLA_RIGHT )
+	{
+		return rocblas_side_right;
+	}
+	else
+	{
+		FLA_Check_error_code( FLA_INVALID_SIDE );
+		return rocblas_side_left; // to silence warning
+	}
+}
+#endif
+
 void FLA_Param_map_flame_to_netlib_diag( FLA_Diag diag, void* blas_diag )
 {
 	if ( diag == FLA_NONUNIT_DIAG )
@@ -115,6 +194,25 @@ void FLA_Param_map_flame_to_netlib_diag( FLA_Diag diag, void* blas_diag )
 		FLA_Check_error_code( FLA_INVALID_DIAG );
 	}
 }
+
+#ifdef FLA_ENABLE_HIP
+rocblas_diagonal FLA_Param_map_flame_to_rocblas_diag( FLA_Diag diag )
+{
+	if ( diag == FLA_NONUNIT_DIAG )
+	{
+		return rocblas_diagonal_non_unit;
+	}
+	else if ( diag == FLA_UNIT_DIAG )
+	{
+		return rocblas_diagonal_unit;
+	}
+	else
+	{
+		FLA_Check_error_code( FLA_INVALID_DIAG );
+		return rocblas_diagonal_non_unit; // to silence warning
+	}
+}
+#endif
 
 void FLA_Param_map_flame_to_netlib_direct( FLA_Direct direct, void* lapack_direct )
 {
@@ -168,6 +266,28 @@ void FLA_Param_map_flame_to_netlib_evd_type( FLA_Evd_type evd_type, void* lapack
 	}
 }
 
+#ifdef FLA_ENABLE_HIP
+rocblas_evect FLA_Param_map_flame_to_rocblas_evd_type( FLA_Evd_type evd_type )
+{
+        if ( evd_type == FLA_EVD_WITHOUT_VECTORS )
+        {
+                return rocblas_evect_none;
+        }
+        else if ( evd_type == FLA_EVD_WITH_VECTORS )
+        {
+                return rocblas_evect_original;
+        }
+        else if ( evd_type == FLA_EVD_OF_TRIDIAG_WITH_VECTORS )
+        {
+                return rocblas_evect_tridiagonal;
+        }
+        else
+        {
+                FLA_Check_error_code( FLA_INVALID_EVD_TYPE );
+        }
+}
+#endif
+
 void FLA_Param_map_flame_to_netlib_svd_type( FLA_Svd_type svd_type, void* lapack_svd_type )
 {
 	if      ( svd_type == FLA_SVD_VECTORS_ALL )
@@ -191,6 +311,33 @@ void FLA_Param_map_flame_to_netlib_svd_type( FLA_Svd_type svd_type, void* lapack
 		FLA_Check_error_code( FLA_INVALID_SVD_TYPE );
 	}
 }
+
+#ifdef FLA_ENABLE_HIP
+rocblas_svect     FLA_Param_map_flame_to_rocblas_svd_type( FLA_Svd_type svd_type )
+{
+        if      ( svd_type == FLA_SVD_VECTORS_ALL )
+        {
+                return rocblas_svect_all;
+        }
+        else if ( svd_type == FLA_SVD_VECTORS_MIN_COPY )
+        {
+                return rocblas_svect_singular;
+        }
+        else if ( svd_type == FLA_SVD_VECTORS_MIN_OVERWRITE )
+        {
+                return rocblas_svect_overwrite;
+        }
+        else if ( svd_type == FLA_SVD_VECTORS_NONE )
+        {
+                return rocblas_svect_none;
+        }
+        else
+        {
+                FLA_Check_error_code( FLA_INVALID_SVD_TYPE );
+        }
+}
+
+#endif
 
 void FLA_Param_map_flame_to_netlib_machval( FLA_Machval machval, void* blas_machval )
 {

@@ -2,6 +2,7 @@
 #
 # Makefile
 #
+#
 # Field G. Van Zee
 #
 # Top-level makefile for libflame linear algebra library.
@@ -17,8 +18,8 @@
         check-env check-env-config check-env-fragments \
         flat-headers \
         test \
-        install-headers install-libs install-lib-symlinks \
-        clean cleanmk cleanh cleanlib cleanleaves distclean \
+        install-headers install-libs install-lib-symlinks install-netlib-tests\
+        clean cleanmk cleanh cleanlib cleanleaves distclean clean-netlib-tests \
         install \
         uninstall-libs uninstall-lib-symlinks uninstall-headers
 
@@ -161,21 +162,29 @@ MK_BLAS_FLAMEC_OBJS                   :=
 MK_LAPACK_FLAMEC_SRC                  :=
 MK_LAPACK_FLAMEC_OBJS                 :=
 
+MK_FLABLAS_F2C_SRC                    :=
+MK_FLABLAS_F2C_OBJS                   :=
 
 MK_MAP_LAPACK2FLAMEC_SRC              :=
 MK_MAP_LAPACK2FLAMEC_OBJS             :=
 
-MK_MAP_LAPACK2FLAMEC_F2C_SRC          :=
-MK_MAP_LAPACK2FLAMEC_F2C_OBJS         :=
+MK_MAP_LAPACK2FLASH_SRC               :=
+MK_MAP_LAPACK2FLASH_OBJS              :=
 
-MK_MAP_LAPACK2FLAMEC_F2C_FLAMEC_SRC   :=
-MK_MAP_LAPACK2FLAMEC_F2C_FLAMEC_OBJS  :=
+MK_MAP_FORTRAN_SRC                    :=
+MK_MAP_FORTRAN_OBJS                   :=
 
-MK_MAP_LAPACK2FLAMEC_F2C_INSTALL_SRC  :=
-MK_MAP_LAPACK2FLAMEC_F2C_INSTALL_OBJS :=
+MK_MAP_F2C_SRC                        :=
+MK_MAP_F2C_OBJS                       :=
 
-MK_FLABLAS_F2C_SRC                    :=
-MK_FLABLAS_F2C_OBJS                   :=
+MK_MAP_INSTALL_SRC                    :=
+MK_MAP_INSTALL_OBJS                   :=
+
+MK_MAP_FLAMEC_SRC                     :=
+MK_MAP_FLAMEC_OBJS                    :=
+
+MK_MAP_LAPACKCHECK_SRC                :=
+MK_MAP_LAPACKCHECK_OBJS               :=
 
 # --- Define install target names for static libraries ---
 
@@ -335,13 +344,27 @@ L2F_HEADER_DIR_PATHS := $(dir $(foreach frag_path, $(L2F_FRAG_DIR_PATHS), \
 INCLUDE_PATHS   += $(strip $(patsubst %, -I%, $(L2F_HEADER_DIR_PATHS)))
 endif
 
+# When lapack2flash is enabled, we need to add a -I option for the directory
+# in which the lapack2flash headers reside.
+ifeq ($(FLA_ENABLE_LAPACK2FLASH),yes)
+L2FLASH_FRAG_DIR_PATHS   := $(filter $(DIST_PATH)/src/map/lapack2flash%,$(FRAGMENT_DIR_PATHS))
+L2FLASH_HEADER_DIR_PATHS := $(dir $(foreach frag_path, $(L2FLASH_FRAG_DIR_PATHS), \
+                                       $(firstword $(wildcard $(frag_path)/*.h))))
+INCLUDE_PATHS   += $(strip $(patsubst %, -I%, $(L2FLASH_HEADER_DIR_PATHS)))
+endif
+
 # Add the include flags determined above to various compiler flags variables.
 CFLAGS          := $(CFLAGS) $(INCLUDE_PATHS)
 CFLAGS_NOOPT    := $(CFLAGS_NOOPT) $(INCLUDE_PATHS)
 CPPFLAGS        := $(CPPFLAGS) $(INCLUDE_PATHS)
 FFLAGS          := $(FFLAGS) $(INCLUDE_PATHS)
 
-
+SCRIPTS_PATH    := $(DIST_PATH)/src/map/common/lapacksrc/scripts
+FDEPS_PATH      := $(DIST_PATH)/src/map/common/lapacksrc/fortran
+FDEPS1          := $(FDEPS_PATH)/la_constants.f90
+FDEPS2          := $(FDEPS_PATH)/la_xisnan.F90
+FDEPS           := $(FDEPS1) $(FDEPS2)
+FORT_EXT        := %.f %.F %.f90 %.F90
 
 #
 # --- Library object definitions -----------------------------------------------
@@ -351,29 +374,38 @@ FFLAGS          := $(FFLAGS) $(INCLUDE_PATHS)
 # directory with the base object directory, and also replacing the source file
 # suffix (ie: '.c' or '.f') with '.o'.
 
-MK_FLABLAS_F2C_OBJS                   := $(patsubst $(SRC_PATH)/%.c, $(BASE_OBJ_PATH)/%.o, \
-                                                    $(filter %.c, $(MK_FLABLAS_F2C_SRC)))
+MK_BASE_FLAMEC_OBJS                         := $(patsubst $(SRC_PATH)/%.c, $(BASE_OBJ_PATH)/%.o, \
+                                                          $(filter %.c, $(MK_BASE_FLAMEC_SRC)))
 
-MK_BASE_FLAMEC_OBJS                   := $(patsubst $(SRC_PATH)/%.c, $(BASE_OBJ_PATH)/%.o, \
-                                                    $(filter %.c, $(MK_BASE_FLAMEC_SRC)))
+MK_BLAS_FLAMEC_OBJS                         := $(patsubst $(SRC_PATH)/%.c, $(BASE_OBJ_PATH)/%.o, \
+                                                          $(filter %.c, $(MK_BLAS_FLAMEC_SRC)))
 
-MK_BLAS_FLAMEC_OBJS                   := $(patsubst $(SRC_PATH)/%.c, $(BASE_OBJ_PATH)/%.o, \
-                                                    $(filter %.c, $(MK_BLAS_FLAMEC_SRC)))
+MK_LAPACK_FLAMEC_OBJS                       := $(patsubst $(SRC_PATH)/%.c, $(BASE_OBJ_PATH)/%.o, \
+                                                          $(filter %.c, $(MK_LAPACK_FLAMEC_SRC)))
 
-MK_LAPACK_FLAMEC_OBJS                 := $(patsubst $(SRC_PATH)/%.c, $(BASE_OBJ_PATH)/%.o, \
-                                                    $(filter %.c, $(MK_LAPACK_FLAMEC_SRC)))
+MK_FLABLAS_F2C_OBJS                         := $(patsubst $(SRC_PATH)/%.c, $(BASE_OBJ_PATH)/%.o, \
+                                                          $(filter %.c, $(MK_FLABLAS_F2C_SRC)))
 
-MK_MAP_LAPACK2FLAMEC_OBJS             := $(patsubst $(SRC_PATH)/%.c, $(BASE_OBJ_PATH)/%.o, \
-                                                    $(filter %.c, $(MK_MAP_LAPACK2FLAMEC_SRC)))
+MK_MAP_LAPACK2FLAMEC_OBJS                   := $(patsubst $(SRC_PATH)/%.c, $(BASE_OBJ_PATH)/%.o, \
+                                                          $(filter %.c, $(MK_MAP_LAPACK2FLAMEC_SRC)))
 
-MK_MAP_LAPACK2FLAMEC_F2C_OBJS         := $(patsubst $(SRC_PATH)/%.c, $(BASE_OBJ_PATH)/%.o, \
-                                                    $(filter %.c, $(MK_MAP_LAPACK2FLAMEC_F2C_SRC)))
+MK_MAP_LAPACK2FLASH_OBJS                    := $(patsubst $(SRC_PATH)/%.c, $(BASE_OBJ_PATH)/%.o, \
+                                                          $(filter %.c, $(MK_MAP_LAPACK2FLASH_SRC)))
 
-MK_MAP_LAPACK2FLAMEC_F2C_FLAMEC_OBJS  := $(patsubst $(SRC_PATH)/%.c, $(BASE_OBJ_PATH)/%.o, \
-                                                    $(filter %.c, $(MK_MAP_LAPACK2FLAMEC_F2C_FLAMEC_SRC)))
+MK_MAP_FORTRAN_OBJS                         := $(foreach F_EXT, $(FORT_EXT), $(patsubst $(SRC_PATH)/$(F_EXT), $(BASE_OBJ_PATH)/%.o, \
+                                                          $(filter $(FORT_EXT), $(filter-out $(FDEPS), $(MK_MAP_FORTRAN_SRC)))))
 
-MK_MAP_LAPACK2FLAMEC_F2C_INSTALL_OBJS := $(patsubst $(SRC_PATH)/%.c, $(BASE_OBJ_PATH)/%.o, \
-                                                    $(filter %.c, $(MK_MAP_LAPACK2FLAMEC_F2C_INSTALL_SRC)))
+MK_MAP_F2C_OBJS                             := $(patsubst $(SRC_PATH)/%.c, $(BASE_OBJ_PATH)/%.o, \
+                                                          $(filter %.c, $(MK_MAP_F2C_SRC)))
+
+MK_MAP_INSTALL_OBJS                         := $(patsubst $(SRC_PATH)/%.c, $(BASE_OBJ_PATH)/%.o, \
+                                                          $(filter %.c, $(MK_MAP_INSTALL_SRC)))
+
+MK_MAP_FLAMEC_OBJS                          := $(patsubst $(SRC_PATH)/%.c, $(BASE_OBJ_PATH)/%.o, \
+                                                          $(filter %.c, $(MK_MAP_FLAMEC_SRC)))
+
+MK_MAP_LAPACKCHECK_OBJS                     := $(patsubst $(SRC_PATH)/%.c, $(BASE_OBJ_PATH)/%.o, \
+                                                          $(filter %.c, $(MK_MAP_LAPACKCHECK_SRC)))
 
 # Combine the base, blas, and lapack libraries.
 MK_ALL_FLAMEC_OBJS        := $(MK_BASE_FLAMEC_OBJS) \
@@ -383,18 +415,49 @@ MK_ALL_FLAMEC_OBJS        := $(MK_BASE_FLAMEC_OBJS) \
 # Prepend the flablas source code files, if requested
 
 # LAPACK
+# Use legacy (3.5.0) f2c version of lapack
+# or default to the latest integrated version
+# Only build these when lapack2flame or lapack2flash is enabled
 ifeq ($(FLA_ENABLE_LAPACK2FLAME),yes)
 MK_ALL_FLAMEC_OBJS        := $(MK_MAP_LAPACK2FLAMEC_OBJS) \
-                             $(MK_MAP_LAPACK2FLAMEC_F2C_OBJS) \
-                             $(MK_MAP_LAPACK2FLAMEC_F2C_FLAMEC_OBJS) \
-                             $(MK_MAP_LAPACK2FLAMEC_F2C_INSTALL_OBJS) \
+                             $(MK_MAP_INSTALL_OBJS) \
+                             $(MK_MAP_FLAMEC_OBJS) \
+                             $(MK_MAP_LAPACKCHECK_OBJS) \
                              $(MK_ALL_FLAMEC_OBJS)
+
+ifeq ($(FLA_ENABLE_LEGACY_LAPACK),yes)
+MK_ALL_FLAMEC_OBJS        := $(MK_MAP_F2C_OBJS) \
+                             $(MK_ALL_FLAMEC_OBJS)
+else
+MK_ALL_FLAMEC_OBJS        := $(MK_MAP_FORTRAN_OBJS) \
+                             $(MK_ALL_FLAMEC_OBJS)
+endif
+endif
+
+ifeq ($(FLA_ENABLE_LAPACK2FLASH),yes)
+MK_ALL_FLAMEC_OBJS        := $(MK_MAP_LAPACK2FLASH_OBJS) \
+                             $(MK_MAP_INSTALL_OBJS) \
+                             $(MK_MAP_FLAMEC_OBJS) \
+                             $(MK_MAP_LAPACKCHECK_OBJS) \
+                             $(MK_ALL_FLAMEC_OBJS)
+
+ifeq ($(FLA_ENABLE_LEGACY_LAPACK),yes)
+MK_ALL_FLAMEC_OBJS        := $(MK_MAP_F2C_OBJS) \
+                             $(MK_ALL_FLAMEC_OBJS)
+else
+MK_ALL_FLAMEC_OBJS        := $(MK_MAP_FORTRAN_OBJS) \
+                             $(MK_ALL_FLAMEC_OBJS)
+endif
 endif
 
 # BLAS
 ifeq ($(FLA_ENABLE_BUILTIN_BLAS),yes)
 ifeq ($(FLA_ENABLE_LAPACK2FLAME),no)
-MK_FLABLAS_F2C_OBJS       := $(MK_MAP_LAPACK2FLAMEC_F2C_INSTALL_OBJS) \
+MK_FLABLAS_F2C_OBJS       := $(MK_MAP_INSTALL_OBJS) \
+                             $(MK_FLABLAS_F2C_OBJS)
+endif
+ifeq ($(FLA_ENABLE_LAPACK2FLASH),no)
+MK_FLABLAS_F2C_OBJS       := $(MK_MAP_INSTALL_OBJS) \
                              $(MK_FLABLAS_F2C_OBJS)
 endif
 MK_ALL_FLAMEC_OBJS        := $(MK_FLABLAS_F2C_OBJS) \
@@ -415,11 +478,11 @@ all: libs
 
 libs: libflame
 
-install: libs install-libs install-lib-symlinks install-headers $(PC_DIR_INST)
+install: libs install-libs install-lib-symlinks install-headers install-netlib-tests $(PC_DIR_INST)
 
 uninstall: uninstall-libs uninstall-lib-symlinks uninstall-headers
 
-clean: cleanh cleanlib
+clean: cleanh cleanobj cleanlib clean-netlib-tests
 
 
 
@@ -516,10 +579,166 @@ ifeq ($(FLA_ENABLE_MAX_ARG_LIST_HACK),yes)
 	@echo $@ >> $(AR_OBJ_LIST_FILE)
 endif
 
+# Default Fortran compilation rules
+# Might need -fallow-argument-mismatch for newer gfortran (untested)
+define fortran_rule
+$$(BASE_OBJ_PATH)/%.o: $$(SRC_PATH)/$1 $$(CONFIG_MK_FILE) $$(HEADERS_TO_FLATTEN) $$(BASE_OBJ_PATH)/la_xisnan.mod
+ifeq ($$(ENABLE_VERBOSE),yes)
+	$(FC) $(FFLAGS) -cpp -c $$< -o $$@
+else
+	@echo "Compiling $$<"
+	@$(FC) $(FFLAGS) -cpp -c $$< -o $$@
+endif
+ifeq ($$(FLA_ENABLE_MAX_ARG_LIST_HACK),yes)
+	@echo $$@ >> $$(AR_OBJ_LIST_FILE)
+endif
+endef
+$(foreach FEXT, $(FORT_EXT), $(eval $(call fortran_rule,$(FEXT))))
+
+$(BASE_OBJ_PATH)/la_xisnan.mod: $(FDEPS2) $(BASE_OBJ_PATH)/la_constants.mod
+ifeq ($(ENABLE_VERBOSE),yes)
+	$(FC) $(FFLAGS) -cpp -c $< -o $@
+else
+	@echo "Building $<"
+	@$(FC) $(FFLAGS) -cpp -c $< -o $@
+endif
+ifeq ($(FLA_ENABLE_MAX_ARG_LIST_HACK),yes)
+	@echo $@ >> $(AR_OBJ_LIST_FILE)
+endif
+
+$(BASE_OBJ_PATH)/la_constants.mod: $(FDEPS1)
+ifeq ($(ENABLE_VERBOSE),yes)
+	$(FC) $(FFLAGS) -cpp -c $< -o $@
+else
+	@echo "Building $<"
+	@$(FC) $(FFLAGS) -cpp -c $< -o $@
+endif
+ifeq ($(FLA_ENABLE_MAX_ARG_LIST_HACK),yes)
+	@echo $@ >> $(AR_OBJ_LIST_FILE)
+endif
 
 # --- All-purpose library rule (static and shared) ---
 
 libflame: check-env $(MK_LIBS)
+
+
+# --- Test target ---
+
+test: test-libs
+
+test-libs: libflame
+	@$(MAKE) test-libflame
+	@$(MAKE) test-netlib
+
+# The netlib test makefiles are not parallel-safe, so they are always run with
+# -j1. Test products are built in the build directory (not the source tree) so that
+# out-of-tree builds leave the source tree untouched.
+TEST_BUILD_PATH   := $(CURDIR)/test
+NETLIB_BUILD_PATH := $(CURDIR)/netlib-test
+IS_OUT_OF_TREE    := $(if $(filter $(abspath $(DIST_PATH)),$(CURDIR)),no,yes)
+
+# The library under test is the static library if it was built, otherwise the
+# dynamic library. Use 'make test TEST_LIBFLAME=dynamic' (or static) to choose
+# when both were built. External BLAS/LAPACK libraries are linked as given by
+# BLAS_LIBS/LAPACK_LIBS, so they may be static or dynamic.
+TEST_LIBFLAME      ?= $(if $(filter yes,$(FLA_ENABLE_STATIC_BUILD)),static,dynamic)
+ifeq ($(TEST_LIBFLAME),dynamic)
+TEST_LIBFLAME_PATH := $(abspath $(LIBFLAME_SO_PATH))
+else
+TEST_LIBFLAME_PATH := $(abspath $(LIBFLAME_A_PATH))
+endif
+
+# Linker flags that let test executables find shared libraries at run time.
+COMMA              := ,
+TEST_RPATH_FLAGS   := $(sort $(patsubst -L%,-Wl$(COMMA)-rpath$(COMMA)%,$(filter -L%,$(BLAS_LIBS))) \
+                             -Wl$(COMMA)-rpath$(COMMA)$(dir $(TEST_LIBFLAME_PATH)))
+
+test-check-lib:
+	@if [ "$(TEST_LIBFLAME)" = "dynamic" ]; then \
+		if [ "$(FLA_ENABLE_DYNAMIC_BUILD)" != "yes" ]; then \
+			echo "ERROR: TEST_LIBFLAME=dynamic but libflame was not configured with --enable-dynamic-build."; \
+			exit 1; \
+		fi; \
+	elif [ "$(TEST_LIBFLAME)" = "static" ]; then \
+		if [ "$(FLA_ENABLE_STATIC_BUILD)" != "yes" ]; then \
+			echo "ERROR: TEST_LIBFLAME=static but libflame was not configured with --enable-static-build."; \
+			exit 1; \
+		fi; \
+	else \
+		echo "ERROR: TEST_LIBFLAME must be 'static' or 'dynamic'."; \
+		exit 1; \
+	fi
+
+test-libflame: check-env test-check-lib $(TEST_LIBFLAME_PATH)
+	@echo "=================================================="
+	@echo "Building libflame tests ($(TEST_LIBFLAME) libflame)"
+	@echo "=================================================="
+ifeq ($(IS_CONFIGURED),yes)
+	@if [ "$(FLA_ENABLE_LAPACK2FLAME)" = "yes" ]; then \
+		echo "Using libflame's built-in LAPACK interface"; \
+	else \
+		echo "Linking external LAPACK library"; \
+	fi
+	@mkdir -p $(TEST_BUILD_PATH)
+	@rm -f $(TEST_BUILD_PATH)/test_libflame.x
+	@$(MAKE) -C $(DIST_PATH)/test test_libflame \
+		CONFIG_MK_FILE=$(abspath $(BASE_CONFIG_PATH))/config.mk \
+		LIB_PATH=$(abspath $(BASE_LIB_PATH)) \
+		INC_PATH=$(abspath $(BASE_INC_PATH)) \
+		LIBFLAME=$(TEST_LIBFLAME_PATH) \
+		TEST_OBJ_PATH=$(TEST_BUILD_PATH)/obj \
+		TEST_BIN=$(TEST_BUILD_PATH)/test_libflame.x
+	@echo ""
+	@echo "Running test suite..."
+	@cp $(DIST_PATH)/test/input.global.* $(TEST_BUILD_PATH)/ 2>/dev/null || true
+	@cd $(TEST_BUILD_PATH) && ./test_libflame.x
+	@echo ""
+	@echo "=================================================="
+	@echo "libflame test suite completed"
+	@echo "=================================================="
+else
+	@echo "ERROR: Cannot build tests - configure not run. Run configure first."
+	@exit 1
+endif
+
+# The netlib tests link liblapack.a and libblas.a placeholders (the makefiles
+# require them to exist) and receive libflame, the external BLAS, and run-time
+# paths through BLASLIB, which is linked after the test objects.
+NETLIB_BLASLIB := $(TEST_LIBFLAME_PATH) $(BLAS_LIBS) -lpthread $(TEST_RPATH_FLAGS)
+
+test-netlib: check-env test-check-lib $(TEST_LIBFLAME_PATH)
+	@echo "=================================================="
+	@echo "Building LAPACK netlib test suite ($(TEST_LIBFLAME) libflame)"
+	@echo "=================================================="
+ifeq ($(IS_CONFIGURED),yes)
+ifeq ($(FLA_ENABLE_LAPACK2FLAME),yes)
+ifeq ($(IS_OUT_OF_TREE),yes)
+	@if [ ! -d $(NETLIB_BUILD_PATH)/lapack-3.4.2 ]; then \
+		mkdir -p $(NETLIB_BUILD_PATH) && \
+		cp -R $(DIST_PATH)/netlib-test/lapack-3.4.2 $(NETLIB_BUILD_PATH)/; \
+	fi
+endif
+	@$(DIST_PATH)/netlib-test/setup_lapack2flame_tests.sh \
+		$(NETLIB_BUILD_PATH)/lapack-3.4.2 $(CC)
+	@rm -f $(NETLIB_BUILD_PATH)/lapack-3.4.2/TESTING/xlintst* \
+	       $(NETLIB_BUILD_PATH)/lapack-3.4.2/TESTING/xeigtst* \
+	       $(NETLIB_BUILD_PATH)/lapack-3.4.2/TESTING/*.out
+	@cd $(NETLIB_BUILD_PATH)/lapack-3.4.2 && \
+		$(MAKE) -f $(abspath $(DIST_PATH))/netlib-test/lapack-3.4.2/Makefile \
+		-j1 lapack_testing BLASLIB="$(NETLIB_BLASLIB)" \
+		LAPACK_TESTING="$(abspath $(DIST_PATH))/netlib-test/lapack-3.4.2/lapack_testing.py" \
+		LAPACK_TESTING_FLAGS="--lapack2flame"
+	@echo ""
+	@echo "=================================================="
+	@echo "netlib LAPACK test suite completed"
+	@echo "=================================================="
+else
+	@echo "SKIPPING: netlib tests only run when FLA_ENABLE_LAPACK2FLAME=yes"
+endif
+else
+	@echo "ERROR: Cannot build tests - configure not run. Run configure first."
+	@exit 1
+endif
 
 
 # --- Static library archiver rules ---
@@ -527,12 +746,14 @@ libflame: check-env $(MK_LIBS)
 $(LIBFLAME_A_PATH): $(MK_ALL_FLAMEC_OBJS)
 ifeq ($(ENABLE_VERBOSE),yes)
 ifeq ($(FLA_ENABLE_MAX_ARG_LIST_HACK),yes)
+	$(SORT) $(AR_OBJ_LIST_FILE) | $(UNIQ) > $(AR_OBJ_LIST_FILE).atmp
 ### Kyungjoo 2015.10.21
-	$(CAT) $(AR_OBJ_LIST_FILE) | xargs -n$(AR_CHUNK_SIZE) $(AR) $(ARFLAGS) $@
+	$(CAT) $(AR_OBJ_LIST_FILE).atmp | xargs -n$(AR_CHUNK_SIZE) $(AR) $(ARFLAGS) $@
 ### Previous hack (works on linux, not on osx; osx's ar does not support @file)
 #	echo $(ARFLAGS) $@ > $(AR_ARG_LIST_FILE)
 #	$(CAT) $(AR_OBJ_LIST_FILE) >> $(AR_ARG_LIST_FILE)
 #	$(AR) @$(AR_ARG_LIST_FILE)
+	$(RM_F) $(AR_OBJ_LIST_FILE).atmp
 else
 #	NOTE: Can't use $^ automatic variable as long as $(AR_OBJ_LIST_FILE) is in
 #	the list of prerequisites.
@@ -544,12 +765,14 @@ endif
 else
 	@echo "Archiving $@"
 ifeq ($(FLA_ENABLE_MAX_ARG_LIST_HACK),yes)
+	@$(SORT) $(AR_OBJ_LIST_FILE) | $(UNIQ) > $(AR_OBJ_LIST_FILE).atmp
 ### Kyungjoo 2015.10.21
-	@$(CAT) $(AR_OBJ_LIST_FILE) | xargs -n$(AR_CHUNK_SIZE) $(AR) $(ARFLAGS) $@
+	@$(CAT) $(AR_OBJ_LIST_FILE).atmp | xargs -n$(AR_CHUNK_SIZE) $(AR) $(ARFLAGS) $@
 ### Previous hack (works on linux, not on osx; osx's ar does not support @file)
 #	@echo $(ARFLAGS) $@ > $(AR_ARG_LIST_FILE)
 #	@$(CAT) $(AR_OBJ_LIST_FILE) >> $(AR_ARG_LIST_FILE)
 #	@$(AR) @$(AR_ARG_LIST_FILE)
+	@$(RM_F) $(AR_OBJ_LIST_FILE).atmp
 else
 #	NOTE: Can't use $^ automatic variable as long as $(AR_OBJ_LIST_FILE) is in
 #	the list of prerequisites.
@@ -566,12 +789,14 @@ endif
 $(LIBFLAME_SO_PATH): $(MK_ALL_FLAMEC_OBJS)
 ifeq ($(ENABLE_VERBOSE),yes)
 ifeq ($(FLA_ENABLE_MAX_ARG_LIST_HACK),yes)
-	$(CAT) $(AR_OBJ_LIST_FILE) | xargs -n$(AR_CHUNK_SIZE) $(AR) $(ARFLAGS) $(LIBFLAME_A)
+	$(SORT) $(AR_OBJ_LIST_FILE) | $(UNIQ) > $(AR_OBJ_LIST_FILE).sotmp
+	$(CAT) $(AR_OBJ_LIST_FILE).sotmp | xargs -n$(AR_CHUNK_SIZE) $(AR) $(ARFLAGS) $(LIBFLAME_A)
 ifeq ($(OS_NAME),Darwin)
 	$(LINKER) $(SOFLAGS) -o $@ -Wl,-force_load,$(LIBFLAME_A) $(LDFLAGS)
 else
-	$(LINKER) $(SOFLAGS) -o $@ -Wl,--whole-archive,$(LIBFLAME_A),--no-whole-archive $(LDFLAGS)
+	$(LINKER) $(SOFLAGS) -o $@ -Wl,--whole-archive $(LIBFLAME_A) -Wl,--no-whole-archive $(LDFLAGS)
 endif
+	$(RM_F) $(AR_OBJ_LIST_FILE).sotmp
 else
 #	NOTE: Can't use $^ automatic variable as long as $(AR_OBJ_LIST_FILE) is in
 #	the list of prerequisites.
@@ -580,12 +805,14 @@ endif
 else
 	@echo "Dynamically linking $@"
 ifeq ($(FLA_ENABLE_MAX_ARG_LIST_HACK),yes)
-	@$(CAT) $(AR_OBJ_LIST_FILE) | xargs -n$(AR_CHUNK_SIZE) $(AR) $(ARFLAGS) $(LIBFLAME_A)
+	@$(SORT) $(AR_OBJ_LIST_FILE) | $(UNIQ) > $(AR_OBJ_LIST_FILE).sotmp
+	@$(CAT) $(AR_OBJ_LIST_FILE).sotmp | xargs -n$(AR_CHUNK_SIZE) $(AR) $(ARFLAGS) $(LIBFLAME_A)
 ifeq ($(OS_NAME),Darwin)
 	@$(LINKER) $(SOFLAGS) -o $@ -Wl,-force_load,$(LIBFLAME_A) $(LDFLAGS)
 else
-	@$(LINKER) $(SOFLAGS) -o $@ -Wl,--whole-archive,$(LIBFLAME_A),--no-whole-archive $(LDFLAGS)
+	@$(LINKER) $(SOFLAGS) -o $@ -Wl,--whole-archive $(LIBFLAME_A) -Wl,--no-whole-archive $(LDFLAGS)
 endif
+	@$(RM_F) $(AR_OBJ_LIST_FILE).sotmp
 else
 #	NOTE: Can't use $^ automatic variable as long as $(AR_OBJ_LIST_FILE) is in
 #	the list of prerequisites.
@@ -709,6 +936,9 @@ else
 	@$(MV) $(@F) $(INSTALL_LIBDIR)/
 endif
 
+
+# --- Install-pkgconfig rules ---
+
 $(PC_DIR_INST): $(PC_IN_FILE)
 	$(MKDIR) $(@)
 ifeq ($(ENABLE_VERBOSE),no)
@@ -724,6 +954,28 @@ endif
 	> "$(PC_OUT_FILE)" )
 	$(INSTALL) -m 0644 $(PC_OUT_FILE) $(@)
 
+	
+# --- Install-netlibs-test dir ---
+
+install-netlib-tests:
+ifeq ($(FLA_ENABLE_LEGACY_LAPACK),no)
+ifeq ($(FLA_ENABLE_LAPACK2FLAME),yes)
+ifeq ($(ENABLE_VERBOSE),yes)
+	$(SCRIPTS_PATH)/regen-files.sh build_test
+else
+	@echo "Installing netlib-tests"
+	@$(SCRIPTS_PATH)/regen-files.sh build_test
+endif
+endif
+ifeq ($(FLA_ENABLE_LAPACK2FLASH),yes)
+ifeq ($(ENABLE_VERBOSE),yes)
+	$(SCRIPTS_PATH)/regen-files.sh build_test
+else
+	@echo "Installing netlib-tests"
+	@$(SCRIPTS_PATH)/regen-files.sh build_test
+endif
+endif
+endif
 
 # --- Clean rules ---
 
@@ -747,25 +999,54 @@ else
 endif
 endif
 
-cleanlib:
+cleanobj:
 ifeq ($(IS_CONFIGURED),yes)
 ifeq ($(ENABLE_VERBOSE),yes)
 	- $(FIND) $(BASE_OBJ_PATH) -name "*.o" | $(XARGS) $(RM_F)
-	- $(RM_F) $(LIBBLIS_A_PATH)
-	- $(RM_F) $(LIBBLIS_SO_PATH)
+	- $(FIND) $(BASE_OBJ_PATH) -name "*.mod" | $(XARGS) $(RM_F)
 else
 	@echo "Removing object files from $(BASE_OBJ_PATH)"
 	@$(FIND) $(BASE_OBJ_PATH) -name "*.o" | $(XARGS) $(RM_F)
-	@echo "Removing libraries from $(BASE_LIB_PATH)"
-	@$(RM_F) $(LIBBLIS_A_PATH)
-	@$(RM_F) $(LIBBLIS_SO_PATH)
+	@$(FIND) $(BASE_OBJ_PATH) -name "*.mod" | $(XARGS) $(RM_F)
 endif
 endif
 
-distclean: cleanmk cleanh cleanlib
+cleanlib: cleanhack
 ifeq ($(IS_CONFIGURED),yes)
 ifeq ($(ENABLE_VERBOSE),yes)
+	- $(RM_F) $(LIBFLAME_A_PATH)
+	- $(RM_F) $(LIBFLAME_SO_PATH)
 	- $(RM_F) $(AR_OBJ_LIST_FILE)
+	- $(RM_F) $(AR_OBJ_LIST_FILE).atmp
+	- $(RM_F) $(AR_OBJ_LIST_FILE).sotmp
+else
+	@echo "Removing libraries from $(BASE_LIB_PATH)"
+	@$(RM_F) $(LIBFLAME_A_PATH)
+	@$(RM_F) $(LIBFLAME_SO_PATH)
+	@$(RM_F) $(AR_OBJ_LIST_FILE)
+	@$(RM_F) $(AR_OBJ_LIST_FILE).atmp
+	@$(RM_F) $(AR_OBJ_LIST_FILE).sotmp
+endif
+endif
+
+cleanhack:
+ifeq ($(IS_CONFIGURED),yes)
+ifeq ($(ENABLE_VERBOSE),yes)
+ifeq ($(FLA_ENABLE_MAX_ARG_LIST_HACK),yes)
+	- $(RM_F) $(LIBFLAME_A)
+endif
+else
+ifeq ($(FLA_ENABLE_MAX_ARG_LIST_HACK),yes)
+	@echo "Removing temporary $(LIBFLAME_A) archive"
+	@$(RM_F) $(LIBFLAME_A)
+endif
+endif
+endif
+
+
+distclean: cleanmk cleanh cleanobj cleanlib cleanhack
+ifeq ($(IS_CONFIGURED),yes)
+ifeq ($(ENABLE_VERBOSE),yes)
 	- $(RM_RF) $(CONFIG_DIR)
 	- $(RM_RF) $(OBJ_DIR)
 	- $(RM_RF) $(LIB_DIR)
@@ -778,8 +1059,6 @@ ifeq ($(ENABLE_VERBOSE),yes)
 	- $(RM_RF) config.sys_type
 	- $(RM_RF) config.dist_path
 else
-	@echo "Removing $(AR_OBJ_LIST_FILE)"
-	@$(RM_F) $(AR_OBJ_LIST_FILE)
 	@echo "Removing $(CONFIG_DIR)"
 	@$(RM_RF) $(CONFIG_DIR)
 	@echo "Removing $(PC_OUT_FILE)"
@@ -807,6 +1086,16 @@ ifeq ($(ENABLE_VERBOSE),yes)
 else
 	@echo "Removing leaf-level build objects from source tree"
 	@$(FIND) $(BASE_OBJ_PATH) -name "*.[osx]" | $(XARGS) $(RM_F)
+endif
+endif
+
+clean-netlib-tests:
+ifeq ($(IS_CONFIGURED),yes)
+ifeq ($(ENABLE_VERBOSE),yes)
+	$(SCRIPTS_PATH)/regen-files.sh clean_test
+else
+	@echo "Removing netlib-tests"
+	@$(SCRIPTS_PATH)/regen-files.sh clean_test
 endif
 endif
 
