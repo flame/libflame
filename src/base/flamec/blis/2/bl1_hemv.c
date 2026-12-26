@@ -98,11 +98,11 @@ void bl1_chemv( uplo1_t uplo, conj1_t conj, int m, scomplex* alpha, scomplex* a,
 		                &zero,
 		                ax,     incax );
 
-		// Scale y by beta.
-		bl1_cscalv( BLIS1_NO_CONJUGATE,
-                    m,
-                    beta,
-                    y, incy );
+		// With beta zero, y may be uninitialized workspace.
+		if ( beta->real == 0 && beta->imag == 0 )
+			bl1_csetv( m, &zero, y, incy );
+		else
+			bl1_cscalv( BLIS1_NO_CONJUGATE, m, beta, y, incy );
 
 		// And finally, accumulate alpha * conj( A * conj(x) ) into y.
 		bl1_caxpyv( BLIS1_CONJUGATE,
@@ -197,11 +197,11 @@ void bl1_zhemv( uplo1_t uplo, conj1_t conj, int m, dcomplex* alpha, dcomplex* a,
 		                &zero,
 		                ax,     incax );
 
-		// Scale y by beta.
-		bl1_zscalv( BLIS1_NO_CONJUGATE,
-                    m,
-                    beta,
-                    y, incy );
+		// With beta zero, y may be uninitialized workspace.
+		if ( beta->real == 0 && beta->imag == 0 )
+			bl1_zsetv( m, &zero, y, incy );
+		else
+			bl1_zscalv( BLIS1_NO_CONJUGATE, m, beta, y, incy );
 
 		// And finally, accumulate alpha * conj( A * conj(x) ) into y.
 		bl1_zaxpyv( BLIS1_CONJUGATE,

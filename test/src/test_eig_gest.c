@@ -8,6 +8,7 @@
 
 */
 
+#include <math.h>
 #include "FLAME.h"
 #include "test_libflame.h"
 
@@ -220,6 +221,29 @@ void libfla_test_eig_gest_experiment( test_params_t params,
 		{
 			FLA_Copy_external( A_save, A_test );
 			FLA_Copy_external( B_save, B_test );
+
+			// The imaginary part of a Hermitian diagonal is not input.
+			if ( impl == FLA_TEST_FLAT_FRONT_END && FLA_Obj_is_complex( A_test ) )
+			{
+				FLA_Obj shift;
+				FLA_Obj_create( datatype, 1, 1, 0, 0, &shift );
+				FLA_Set( FLA_ZERO, shift );
+				FLA_Obj_set_imag_part( FLA_ONE, shift );
+				FLA_Shift_diag( FLA_NO_CONJUGATE, shift, A_test );
+				FLA_Obj_free( &shift );
+			}
+
+			// HEMV with beta zero must overwrite the workspace without reading it.
+			if ( impl == FLA_TEST_FLAT_OPT_VAR && FLA_Obj_is_complex( Y_test ) )
+			{
+				FLA_Obj value;
+				FLA_Obj_create( datatype, 1, 1, 0, 0, &value );
+				FLA_Set( FLA_ZERO, value );
+				if ( datatype == FLA_COMPLEX ) FLA_COMPLEX_PTR( value )->real = NAN;
+				else                           FLA_DOUBLE_COMPLEX_PTR( value )->real = NAN;
+				FLA_Set( value, Y_test );
+				FLA_Obj_free( &value );
+			}
 		}
 		
 		time = FLA_Clock();
