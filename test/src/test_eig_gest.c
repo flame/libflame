@@ -220,6 +220,17 @@ void libfla_test_eig_gest_experiment( test_params_t params,
 		{
 			FLA_Copy_external( A_save, A_test );
 			FLA_Copy_external( B_save, B_test );
+
+			// The imaginary part of a Hermitian diagonal is not input.
+			if ( impl == FLA_TEST_FLAT_FRONT_END && FLA_Obj_is_complex( A_test ) )
+			{
+				FLA_Obj shift;
+				FLA_Obj_create( datatype, 1, 1, 0, 0, &shift );
+				FLA_Set( FLA_ZERO, shift );
+				FLA_Obj_set_imag_part( FLA_ONE, shift );
+				FLA_Shift_diag( FLA_NO_CONJUGATE, shift, A_test );
+				FLA_Obj_free( &shift );
+			}
 		}
 		
 		time = FLA_Clock();
